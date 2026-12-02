@@ -11,16 +11,29 @@ export function createApp() {
   const app = express();
 
   app.use(helmet());
-  const allowedOrigins = env.CLIENT_ORIGIN.split(",").map((o) => o.trim());
+  const allowedOrigins = new Set(
+    [
+      "https://tanstack-start-app.liquorflow-app.workers.dev",
+      "http://localhost:8080",
+      "http://localhost:8081",
+      "http://localhost:5173",
+      "https://localhost",
+      "http://localhost",
+      "capacitor://localhost",
+      ...env.CLIENT_ORIGIN.split(","),
+    ]
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  );
 
   app.use(
     cors({
       origin(origin, callback) {
-        if (!origin || allowedOrigins.includes(origin)) {
+        if (!origin || allowedOrigins.has(origin)) {
           callback(null, true);
           return;
         }
-        callback(new Error("Not allowed by CORS"));
+        callback(null, false);
       },
       credentials: true,
     }),

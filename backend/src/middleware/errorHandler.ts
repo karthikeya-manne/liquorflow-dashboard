@@ -35,6 +35,10 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
       res.status(403).json({ error: "Shop is inactive" });
       return;
     }
+    if (err.message === "Not allowed by CORS") {
+      res.status(403).json({ error: "Origin not allowed" });
+      return;
+    }
   }
 
   console.error("Unhandled error:", err);

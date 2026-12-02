@@ -14,7 +14,7 @@ services:
       - key: HOST
         value: 0.0.0.0
       - key: CLIENT_ORIGIN
-        value: https://localhost
+        value: https://tanstack-start-app.liquorflow-app.workers.dev,https://localhost,http://localhost:8080,http://localhost:8081,http://localhost:5173
       - key: FIREBASE_PROJECT_ID
         sync: false
       - key: FIREBASE_CLIENT_EMAIL
