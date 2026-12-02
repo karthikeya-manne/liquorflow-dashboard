@@ -13,12 +13,8 @@ services:
         value: "22"
       - key: HOST
         value: 0.0.0.0
-      - key: MONGODB_DB_NAME
-        value: liquorflow
       - key: CLIENT_ORIGIN
         value: https://localhost
-      - key: MONGODB_URI
-        sync: false
       - key: FIREBASE_PROJECT_ID
         sync: false
       - key: FIREBASE_CLIENT_EMAIL

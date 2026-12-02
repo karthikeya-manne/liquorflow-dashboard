@@ -94,6 +94,7 @@ function CartPage() {
           quantity: item.quantity,
         })),
         paymentMethod,
+        clientRequestId: crypto.randomUUID(),
       });
 
       invalidateShopQueries(queryClient, shopId);

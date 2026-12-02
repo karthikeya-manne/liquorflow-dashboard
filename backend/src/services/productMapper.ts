@@ -1,9 +1,8 @@
-import type { ProductDoc } from "../types/domain.js";
-import type { ApiProduct } from "../types/domain.js";
+import type { ApiProduct, ProductDoc } from "../types/domain.js";
 
 export function toApiProduct(product: ProductDoc): ApiProduct {
   return {
-    id: product.legacyFirestoreId ?? product._id.toHexString(),
+    id: product.id,
     name: product.name,
     category: product.category,
     quantity: product.quantity,

@@ -116,8 +116,19 @@ export async function deleteProduct(shopId: string, productId: string): Promise<
 }
 
 export async function listSales(shopId: string): Promise<Sale[]> {
-  const data = await apiFetch<{ sales: Sale[] }>(`/api/shops/${shopId}/sales`);
-  return data.sales;
+  const sales: Sale[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 20; page += 1) {
+    const query = new URLSearchParams({ limit: "300" });
+    if (cursor) query.set("cursor", cursor);
+    const data = await apiFetch<{ sales: Sale[]; nextCursor?: string }>(
+      `/api/shops/${shopId}/sales?${query.toString()}`,
+    );
+    sales.push(...data.sales);
+    if (!data.nextCursor) break;
+    cursor = data.nextCursor;
+  }
+  return sales;
 }
 
 export async function createSale(
@@ -127,6 +138,7 @@ export async function createSale(
     paymentMethod?: string;
     includeProfit?: boolean;
     soldAt?: string;
+    clientRequestId?: string;
   },
 ): Promise<Sale[]> {
   const data = await apiFetch<{ sales: Sale[] }>(`/api/shops/${shopId}/sales`, {

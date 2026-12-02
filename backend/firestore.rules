@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function shopData(shopId) {
+      return get(/databases/$(database)/documents/shops/$(shopId)).data;
+    }
+
+    function isOwner(shopId) {
+      return signedIn() && shopData(shopId).ownerUid == request.auth.uid;
+    }
+
+    function isSuperAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/adminUsers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/adminUsers/$(request.auth.uid)).data.role == "superadmin"
+        && get(/databases/$(database)/documents/adminUsers/$(request.auth.uid)).data.active != false;
+    }
+
+    match /adminUsers/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /shops/{shopId} {
+      allow read: if isOwner(shopId) || isSuperAdmin();
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if isOwner(shopId) || isSuperAdmin();
+
+      match /{document=**} {
+        allow read, write: if isOwner(shopId) || isSuperAdmin();
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

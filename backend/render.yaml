@@ -13,6 +13,4 @@ services:
         value: "22"
       - key: HOST
         value: 0.0.0.0
-      - key: MONGODB_DB_NAME
-        value: liquorflow
-      # Set in Render dashboard: MONGODB_URI, FIREBASE_*, CLIENT_ORIGIN, PORT is injected by Render
+      # Set in Render dashboard: FIREBASE_*, CLIENT_ORIGIN. Render injects PORT.

@@ -19,7 +19,7 @@ import { createMorningStockSales, createSalesFromItems, getDashboardSummary, lis
 import { deleteInvoice, importInvoice, listInvoices } from "../services/invoices.js";
 import { completeOrder, createOrder, listOrders } from "../services/orders.js";
 import { syncShopCatalog } from "../services/syncCatalog.js";
-import { adjustProductQuantity } from "../services/products.js";
+import { adjustProductQuantities } from "../services/products.js";
 import { routeParam } from "../utils/routeParam.js";
 
 export const shopsRouter = Router();
@@ -156,7 +156,9 @@ shopsRouter.delete("/:shopId/products/:productId", async (req: AuthenticatedRequ
 shopsRouter.get("/:shopId/sales", async (req: AuthenticatedRequest, res, next) => {
   try {
     const shop = await getAuthorizedShop(routeParam(req.params.shopId), req.uid!);
-    res.json({ sales: await listSales(shop) });
+    const limit = Number(req.query.limit ?? 300);
+    const cursor = typeof req.query.cursor === "string" ? req.query.cursor : undefined;
+    res.json(await listSales(shop, { limit, cursor }));
   } catch (err) {
     next(err);
   }
@@ -178,6 +180,7 @@ shopsRouter.post("/:shopId/sales", async (req: AuthenticatedRequest, res, next) 
         paymentMethod: z.string().optional(),
         soldAt: z.string().datetime().optional(),
         includeProfit: z.boolean().optional(),
+        clientRequestId: z.string().min(8).max(128).optional(),
       })
       .parse(req.body);
 
@@ -186,6 +189,7 @@ shopsRouter.post("/:shopId/sales", async (req: AuthenticatedRequest, res, next) 
       paymentMethod: body.paymentMethod,
       soldAt: body.soldAt ? new Date(body.soldAt) : undefined,
       includeProfit: body.includeProfit,
+      clientRequestId: body.clientRequestId,
     });
     res.status(201).json({ sales });
   } catch (err) {
@@ -327,9 +331,11 @@ shopsRouter.post("/:shopId/inventory/refill", async (req: AuthenticatedRequest, 
       })
       .parse(req.body);
 
-    for (const item of body.items) {
-      await adjustProductQuantity(shop, item.productId, item.refillQty);
-    }
+    await adjustProductQuantities(
+      shop,
+      body.items.map((item) => ({ productId: item.productId, delta: item.refillQty })),
+      req.uid,
+    );
     res.json({ ok: true });
   } catch (err) {
     next(err);

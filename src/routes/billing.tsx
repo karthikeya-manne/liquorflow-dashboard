@@ -169,6 +169,7 @@ const [customerPaid, setCustomerPaid] =
           quantity: item.quantity,
         })),
         includeProfit: true,
+        clientRequestId: crypto.randomUUID(),
       });
 
       invalidateShopQueries(queryClient, shopId);

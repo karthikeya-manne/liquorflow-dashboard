@@ -1,7 +1,6 @@
-import { ObjectId } from "mongodb";
-import { getDb } from "../config/mongo.js";
-import type { SaleDoc, ShopDoc } from "../types/domain.js";
-import { findProductInShop } from "./products.js";
+import { FieldValue } from "firebase-admin/firestore";
+import { dayKey, getDb, toDate } from "../config/firestore.js";
+import type { ApiSale, ShopDoc } from "../types/domain.js";
 
 export type SaleLineInput = {
   productId: string;
@@ -13,79 +12,141 @@ export type CreateSalesInput = {
   paymentMethod?: string;
   soldAt?: Date;
   includeProfit?: boolean;
+  clientRequestId?: string;
 };
 
-function toApiSale(sale: SaleDoc) {
+type SaleRecord = ApiSale & { category: string };
+
+function shopRef(shopId: string) {
+  return getDb().collection("shops").doc(shopId);
+}
+
+function toSale(id: string, data: FirebaseFirestore.DocumentData): ApiSale {
   return {
-    id: sale.legacyFirestoreId ?? sale._id.toHexString(),
-    productName: sale.productName,
-    category: sale.category,
-    quantity: sale.quantity,
-    price: sale.price,
-    profit: sale.profit,
-    paymentMethod: sale.paymentMethod,
-    soldAt: sale.soldAt.toISOString(),
+    id,
+    productName: String(data.productName ?? ""),
+    category: String(data.category ?? ""),
+    quantity: Number(data.quantity ?? 0),
+    price: Number(data.price ?? 0),
+    profit: data.profit == null ? undefined : Number(data.profit),
+    paymentMethod: data.paymentMethod ? String(data.paymentMethod) : undefined,
+    soldAt: toDate(data.soldAt).toISOString(),
   };
 }
 
-export async function listSales(shop: ShopDoc) {
-  const db = getDb();
-  const sales = await db
-    .collection<SaleDoc>("sales")
-    .find({ shopId: shop._id })
-    .sort({ soldAt: -1 })
-    .toArray();
-  return sales.map(toApiSale);
-}
+export async function listSales(shop: ShopDoc, options?: { limit?: number; cursor?: string }) {
+  const limit = Math.min(Math.max(options?.limit ?? 300, 1), 500);
+  let query = shopRef(shop.id)
+    .collection("sales")
+    .orderBy("soldAt", "desc")
+    .limit(limit) as FirebaseFirestore.Query;
 
-export async function createSalesFromItems(shop: ShopDoc, input: CreateSalesInput) {
-  const db = getDb();
-  const client = db.client;
-  const soldAt = input.soldAt ?? new Date();
-  const createdSales: SaleDoc[] = [];
-
-  const session = client.startSession();
-  try {
-    await session.withTransaction(async () => {
-      for (const item of input.items) {
-        const product = await findProductInShop(shop, item.productId);
-        if (!product) throw new Error("SHOP_NOT_FOUND");
-
-        if (product.quantity < item.quantity) {
-          throw new Error("INSUFFICIENT_STOCK");
-        }
-
-        const linePrice = Number(product.price) * item.quantity;
-        const sale: SaleDoc = {
-          _id: new ObjectId(),
-          shopId: shop._id,
-          productName: product.name,
-          category: product.category || "Others",
-          quantity: item.quantity,
-          price: linePrice,
-          profit: input.includeProfit ? linePrice : undefined,
-          paymentMethod: input.paymentMethod,
-          soldAt,
-        };
-
-        await db.collection<SaleDoc>("sales").insertOne(sale, { session });
-        createdSales.push(sale);
-
-        await db.collection("products").updateOne(
-          { _id: product._id, shopId: shop._id },
-          {
-            $inc: { quantity: -item.quantity },
-            $set: { updatedAt: new Date() },
-          },
-          { session },
-        );
-      }
-    });
-  } finally {
-    await session.endSession();
+  if (options?.cursor) {
+    const cursorSnap = await shopRef(shop.id).collection("sales").doc(options.cursor).get();
+    if (cursorSnap.exists) query = query.startAfter(cursorSnap);
   }
 
-  return createdSales.map(toApiSale);
+  const snap = await query.get();
+  const sales = snap.docs.map((doc) => toSale(doc.id, doc.data()));
+  const nextCursor = snap.docs.length === limit ? snap.docs[snap.docs.length - 1]?.id : undefined;
+  return { sales, nextCursor };
+}
+
+export async function createSalesFromItems(shop: ShopDoc, input: CreateSalesInput): Promise<ApiSale[]> {
+  const db = getDb();
+  const soldAt = input.soldAt ?? new Date();
+
+  return db.runTransaction(async (tx) => {
+    const requestRef = input.clientRequestId
+      ? shopRef(shop.id).collection("idempotency").doc(input.clientRequestId)
+      : null;
+    if (requestRef) {
+      const existing = await tx.get(requestRef);
+      if (existing.exists) {
+        return (existing.data()?.sales as ApiSale[]) ?? [];
+      }
+    }
+
+    const reads = [];
+    for (const item of input.items) {
+      const ref = shopRef(shop.id).collection("products").doc(item.productId);
+      const snap = await tx.get(ref);
+      reads.push({ item, ref, snap });
+    }
+
+    for (const row of reads) {
+      if (!row.snap.exists) throw new Error("SHOP_NOT_FOUND");
+      if (Number(row.snap.data()?.quantity ?? 0) < row.item.quantity) {
+        throw new Error("INSUFFICIENT_STOCK");
+      }
+    }
+
+    const created: SaleRecord[] = [];
+    const categoryTotals: Record<string, number> = {};
+    let revenue = 0;
+    let profit = 0;
+
+    for (const row of reads) {
+      const product = row.snap.data()!;
+      const linePrice = Number(product.price) * row.item.quantity;
+      const lineProfit = input.includeProfit === false ? undefined : linePrice;
+      const saleRef = shopRef(shop.id).collection("sales").doc();
+      const sale: SaleRecord = {
+        id: saleRef.id,
+        productName: String(product.name),
+        category: String(product.category || "Others"),
+        quantity: row.item.quantity,
+        price: linePrice,
+        profit: lineProfit,
+        paymentMethod: input.paymentMethod,
+        soldAt: soldAt.toISOString(),
+      };
+      tx.set(saleRef, {
+        ...sale,
+        soldAt,
+        createdAt: new Date(),
+      });
+      tx.update(row.ref, {
+        quantity: Number(product.quantity) - row.item.quantity,
+        updatedAt: new Date(),
+      });
+      const movement = shopRef(shop.id).collection("stockMovements").doc();
+      tx.set(movement, {
+        productId: row.item.productId,
+        productName: product.name,
+        delta: -row.item.quantity,
+        reason: "sale",
+        saleId: saleRef.id,
+        createdAt: new Date(),
+        day: dayKey(soldAt),
+      });
+      created.push(sale);
+      revenue += linePrice;
+      profit += lineProfit ?? linePrice;
+      categoryTotals[sale.category] = (categoryTotals[sale.category] ?? 0) + linePrice;
+    }
+
+    const summaryRef = shopRef(shop.id).collection("dailySummaries").doc(dayKey(soldAt));
+    const summaryPatch: Record<string, unknown> = {
+      revenue: FieldValue.increment(revenue),
+      profit: FieldValue.increment(profit),
+      saleCount: FieldValue.increment(created.length),
+      updatedAt: new Date(),
+    };
+    if (input.paymentMethod) {
+      summaryPatch[`payments.${input.paymentMethod}`] = FieldValue.increment(revenue);
+    }
+    for (const [category, amount] of Object.entries(categoryTotals)) {
+      summaryPatch[`categories.${category}`] = FieldValue.increment(amount);
+    }
+    tx.set(summaryRef, summaryPatch, { merge: true });
+
+    if (requestRef) {
+      tx.set(requestRef, { sales: created, createdAt: new Date() });
+    }
+
+    return created;
+  });
 }
 
 export async function createMorningStockSales(
@@ -93,69 +154,77 @@ export async function createMorningStockSales(
   lines: Array<{ productId: string; closingQuantity: number; soldQuantity: number }>,
 ) {
   const db = getDb();
-  const client = db.client;
   const soldAt = new Date();
   soldAt.setDate(soldAt.getDate() - 1);
   soldAt.setHours(23, 59, 59, 999);
 
-  const session = client.startSession();
-  try {
-    await session.withTransaction(async () => {
-      for (const line of lines) {
-        const product = await findProductInShop(shop, line.productId);
-        if (!product) continue;
+  await db.runTransaction(async (tx) => {
+    const reads = [];
+    for (const line of lines) {
+      const ref = shopRef(shop.id).collection("products").doc(line.productId);
+      const snap = await tx.get(ref);
+      reads.push({ line, ref, snap });
+    }
 
-        await db.collection("products").updateOne(
-          { _id: product._id, shopId: shop._id },
-          { $set: { quantity: line.closingQuantity, updatedAt: new Date() } },
-          { session },
-        );
-
-        if (line.soldQuantity > 0) {
-          const linePrice = line.soldQuantity * Number(product.price);
-          const sale: SaleDoc = {
-            _id: new ObjectId(),
-            shopId: shop._id,
-            productName: product.name,
-            category: product.category || "Others",
-            quantity: line.soldQuantity,
-            price: linePrice,
-            profit: linePrice,
-            paymentMethod: "Morning Stock",
-            soldAt,
-          };
-          await db.collection<SaleDoc>("sales").insertOne(sale, { session });
-        }
+    for (const row of reads) {
+      if (!row.snap.exists) continue;
+      if (row.line.closingQuantity < 0) throw new Error("INSUFFICIENT_STOCK");
+      tx.update(row.ref, {
+        quantity: row.line.closingQuantity,
+        updatedAt: new Date(),
+      });
+      if (row.line.soldQuantity > 0) {
+        const price = row.line.soldQuantity * Number(row.snap.data()?.price ?? 0);
+        const saleRef = shopRef(shop.id).collection("sales").doc();
+        tx.set(saleRef, {
+          productName: row.snap.data()?.name,
+          category: row.snap.data()?.category || "Others",
+          quantity: row.line.soldQuantity,
+          price,
+          profit: price,
+          paymentMethod: "Morning Stock",
+          soldAt,
+          createdAt: new Date(),
+        });
+        const movement = shopRef(shop.id).collection("stockMovements").doc();
+        tx.set(movement, {
+          productId: row.line.productId,
+          delta: -row.line.soldQuantity,
+          reason: "morning-stock",
+          createdAt: new Date(),
+          day: dayKey(soldAt),
+        });
       }
-    });
-  } finally {
-    await session.endSession();
-  }
+    }
+  });
 }
 
 export async function getDashboardSummary(shop: ShopDoc) {
-  const db = getDb();
-  const sales = await db.collection<SaleDoc>("sales").find({ shopId: shop._id }).toArray();
-  const products = await db.collection("products").find({ shopId: shop._id }).toArray();
+  const productsSnap = await shopRef(shop.id).collection("products").get();
+  const summarySnap = await shopRef(shop.id).collection("dailySummaries").get();
 
-  const totalStock = products.reduce((sum, p) => sum + Number(p.quantity || 0), 0);
-  const monthlyRevenue = sales.reduce((sum, s) => sum + Number(s.price || 0), 0);
+  const totalStock = productsSnap.docs.reduce((sum, doc) => sum + Number(doc.data().quantity || 0), 0);
+  const today = dayKey(new Date());
+  const yesterdayDate = new Date();
+  yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+  const yesterday = dayKey(yesterdayDate);
+  const monthPrefix = today.slice(0, 7);
 
-  const today = new Date();
-  const isSameDay = (d: Date) => d.toDateString() === today.toDateString();
+  let monthlyRevenue = 0;
+  let todayProfit = 0;
+  let yesterdayProfit = 0;
+  let salesCount = 0;
+  let dailyCategorySales: Record<string, number> = {};
 
-  const todaySales = sales.filter((s) => isSameDay(s.soldAt));
-  const todayProfit = todaySales.reduce((sum, s) => sum + Number(s.profit ?? s.price ?? 0), 0);
-
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  const yesterdaySales = sales.filter((s) => s.soldAt.toDateString() === yesterday.toDateString());
-  const yesterdayProfit = yesterdaySales.reduce((sum, s) => sum + Number(s.profit ?? s.price ?? 0), 0);
-
-  const dailyCategorySales: Record<string, number> = {};
-  for (const sale of todaySales) {
-    const category = sale.category || "Others";
-    dailyCategorySales[category] = (dailyCategorySales[category] ?? 0) + Number(sale.price || 0);
+  for (const doc of summarySnap.docs) {
+    const data = doc.data();
+    salesCount += Number(data.saleCount || 0);
+    if (doc.id.startsWith(monthPrefix)) monthlyRevenue += Number(data.revenue || 0);
+    if (doc.id === today) {
+      todayProfit = Number(data.profit || 0);
+      dailyCategorySales = (data.categories as Record<string, number>) ?? {};
+    }
+    if (doc.id === yesterday) yesterdayProfit = Number(data.profit || 0);
   }
 
   return {
@@ -164,6 +233,6 @@ export async function getDashboardSummary(shop: ShopDoc) {
     todayProfit,
     yesterdayProfit,
     dailyCategorySales,
-    salesCount: sales.length,
+    salesCount,
   };
 }

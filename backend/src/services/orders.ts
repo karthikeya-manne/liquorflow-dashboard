@@ -1,58 +1,42 @@
-import { ObjectId } from "mongodb";
-import { getDb } from "../config/mongo.js";
-import type { OrderDoc, ShopDoc } from "../types/domain.js";
+import { getDb, toDate } from "../config/firestore.js";
+import type { ShopDoc } from "../types/domain.js";
 
-function toApiOrder(order: OrderDoc) {
+function orders(shopId: string) {
+  return getDb().collection("shops").doc(shopId).collection("orders");
+}
+
+function toApiOrder(id: string, data: FirebaseFirestore.DocumentData) {
   return {
-    id: order.legacyFirestoreId ?? order._id.toHexString(),
-    customerName: order.customerName,
-    productName: order.productName,
-    status: order.status,
-    createdAt: order.createdAt.toISOString(),
+    id,
+    customerName: String(data.customerName ?? ""),
+    productName: String(data.productName ?? ""),
+    status: String(data.status ?? "Pending"),
+    createdAt: toDate(data.createdAt).toISOString(),
   };
 }
 
 export async function listOrders(shop: ShopDoc) {
-  const db = getDb();
-  const orders = await db
-    .collection<OrderDoc>("orders")
-    .find({ shopId: shop._id })
-    .sort({ createdAt: -1 })
-    .toArray();
-  return orders.map(toApiOrder);
+  const snap = await orders(shop.id).orderBy("createdAt", "desc").limit(200).get();
+  return snap.docs.map((doc) => toApiOrder(doc.id, doc.data()));
 }
 
-export async function createOrder(
-  shop: ShopDoc,
-  input: { customerName: string; productName: string },
-) {
-  const db = getDb();
-  const order: OrderDoc = {
-    _id: new ObjectId(),
-    shopId: shop._id,
+export async function createOrder(shop: ShopDoc, input: { customerName: string; productName: string }) {
+  const ref = orders(shop.id).doc();
+  const data = {
     customerName: input.customerName,
     productName: input.productName,
     status: "Pending",
     createdAt: new Date(),
   };
-  await db.collection<OrderDoc>("orders").insertOne(order);
-  return toApiOrder(order);
+  await ref.set(data);
+  return toApiOrder(ref.id, data);
 }
 
 export async function completeOrder(shop: ShopDoc, orderId: string) {
-  const db = getDb();
-  const collection = db.collection<OrderDoc>("orders");
-
-  const order =
-    (await collection.findOne({ shopId: shop._id, legacyFirestoreId: orderId })) ??
-    (ObjectId.isValid(orderId)
-      ? await collection.findOne({ shopId: shop._id, _id: new ObjectId(orderId) })
-      : null);
-
-  if (!order) throw new Error("SHOP_NOT_FOUND");
-
-  await collection.updateOne({ _id: order._id }, { $set: { status: "Completed" } });
-  const updated = await collection.findOne({ _id: order._id });
-  if (!updated) throw new Error("SHOP_NOT_FOUND");
-  return toApiOrder(updated);
+  const ref = orders(shop.id).doc(orderId);
+  const existing = await ref.get();
+  if (!existing.exists) throw new Error("SHOP_NOT_FOUND");
+  await ref.set({ status: "Completed", updatedAt: new Date() }, { merge: true });
+  const updated = await ref.get();
+  return toApiOrder(updated.id, updated.data()!);
 }

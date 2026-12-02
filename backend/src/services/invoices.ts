@@ -1,129 +1,101 @@
-import { ObjectId } from "mongodb";
-import { getDb } from "../config/mongo.js";
-import type { InvoiceHistoryDoc, InvoiceItem, ShopDoc } from "../types/domain.js";
+import { getDb, toDate } from "../config/firestore.js";
+import type { InvoiceItem, ShopDoc } from "../types/domain.js";
 
-function toApiInvoice(doc: InvoiceHistoryDoc) {
+function col(shopId: string, name: string) {
+  return getDb().collection("shops").doc(shopId).collection(name);
+}
+
+function bottles(item: InvoiceItem): number {
+  return Number(item.qty) * Number(item.packQty) + Number(item.bottles ?? 0);
+}
+
+function toApiInvoice(id: string, data: FirebaseFirestore.DocumentData) {
   return {
-    id: doc.legacyFirestoreId ?? doc._id.toHexString(),
-    invoiceNumber: doc.invoiceNumber,
-    uploadedAt: doc.uploadedAt.toISOString(),
-    totalProducts: doc.totalProducts,
-    totalCases: doc.totalCases,
-    items: doc.items,
+    id,
+    invoiceNumber: String(data.invoiceNumber ?? ""),
+    uploadedAt: toDate(data.uploadedAt).toISOString(),
+    totalProducts: Number(data.totalProducts ?? 0),
+    totalCases: Number(data.totalCases ?? 0),
+    items: (data.items as InvoiceItem[]) ?? [],
   };
 }
 
 export async function listInvoices(shop: ShopDoc) {
-  const db = getDb();
-  const invoices = await db
-    .collection<InvoiceHistoryDoc>("invoiceHistory")
-    .find({ shopId: shop._id })
-    .sort({ uploadedAt: -1 })
-    .toArray();
-  return invoices.map(toApiInvoice);
+  const snap = await col(shop.id, "invoiceHistory").orderBy("uploadedAt", "desc").limit(200).get();
+  return snap.docs.map((doc) => toApiInvoice(doc.id, doc.data()));
 }
 
-export async function importInvoice(
-  shop: ShopDoc,
-  input: {
-    invoiceNumber: string;
-    items: InvoiceItem[];
-  },
-) {
+export async function importInvoice(shop: ShopDoc, input: { invoiceNumber: string; items: InvoiceItem[] }) {
   const db = getDb();
-  const client = db.client;
+  await db.runTransaction(async (tx) => {
+    const indexRef = col(shop.id, "invoiceIndex").doc(input.invoiceNumber);
+    const existing = await tx.get(indexRef);
+    if (existing.exists) throw new Error("INVOICE_ALREADY_PROCESSED");
 
-  const existing = await db.collection<InvoiceHistoryDoc>("invoiceHistory").findOne({
-    shopId: shop._id,
-    invoiceNumber: input.invoiceNumber,
-  });
-  if (existing) throw new Error("INVOICE_ALREADY_PROCESSED");
-
-  const session = client.startSession();
-  try {
-    await session.withTransaction(async () => {
-      for (const item of input.items) {
-        const products = await db.collection("products").find({ shopId: shop._id }).toArray();
-        const product = products.find((p) => p.name === item.inventoryName);
-        if (!product) continue;
-
-        const bottlesToAdd =
-          Number(item.qty) * Number(item.packQty) + Number(item.bottles ?? 0);
-
-        await db.collection("products").updateOne(
-          { _id: product._id, shopId: shop._id },
-          {
-            $inc: { quantity: bottlesToAdd },
-            $set: { updatedAt: new Date() },
-          },
-          { session },
-        );
-      }
-
-      const invoice: InvoiceHistoryDoc = {
-        _id: new ObjectId(),
-        shopId: shop._id,
-        invoiceNumber: input.invoiceNumber,
-        uploadedAt: new Date(),
-        totalProducts: input.items.length,
-        totalCases: input.items.reduce((sum, item) => sum + Number(item.qty), 0),
-        items: input.items,
-      };
-
-      await db.collection<InvoiceHistoryDoc>("invoiceHistory").insertOne(invoice, { session });
+    const products = await tx.get(col(shop.id, "products"));
+    const matches = input.items.map((item) => {
+      const doc = products.docs.find((entry) => entry.data().name === item.inventoryName);
+      return { item, doc, add: bottles(item) };
     });
-  } finally {
-    await session.endSession();
-  }
 
-  const products = await db.collection("products").find({ shopId: shop._id }).toArray();
-  const totalStock = products.reduce((sum, p) => sum + Number(p.quantity || 0), 0);
+    const invoiceRef = col(shop.id, "invoiceHistory").doc();
+    for (const row of matches) {
+      if (!row.doc) continue;
+      tx.update(row.doc.ref, {
+        quantity: Number(row.doc.data().quantity ?? 0) + row.add,
+        updatedAt: new Date(),
+      });
+    }
+
+    tx.set(invoiceRef, {
+      invoiceNumber: input.invoiceNumber,
+      uploadedAt: new Date(),
+      totalProducts: input.items.length,
+      totalCases: input.items.reduce((sum, item) => sum + Number(item.qty), 0),
+      items: input.items,
+    });
+    tx.set(indexRef, { invoiceId: invoiceRef.id, createdAt: new Date() });
+  });
+
+  const products = await col(shop.id, "products").get();
+  const totalStock = products.docs.reduce((sum, doc) => sum + Number(doc.data().quantity || 0), 0);
   return { totalStock };
 }
 
 export async function deleteInvoice(shop: ShopDoc, invoiceId: string) {
   const db = getDb();
-  const collection = db.collection<InvoiceHistoryDoc>("invoiceHistory");
+  await db.runTransaction(async (tx) => {
+    const invoiceRef = col(shop.id, "invoiceHistory").doc(invoiceId);
+    const invoice = await tx.get(invoiceRef);
+    if (!invoice.exists) throw new Error("SHOP_NOT_FOUND");
+    const items = (invoice.data()?.items as InvoiceItem[]) ?? [];
+    const products = await tx.get(col(shop.id, "products"));
 
-  let invoice =
-    (await collection.findOne({ shopId: shop._id, legacyFirestoreId: invoiceId })) ??
-    (ObjectId.isValid(invoiceId)
-      ? await collection.findOne({ shopId: shop._id, _id: new ObjectId(invoiceId) })
-      : null);
-
-  if (!invoice) throw new Error("SHOP_NOT_FOUND");
-
-  const client = db.client;
-  const session = client.startSession();
-  try {
-    await session.withTransaction(async () => {
-      for (const item of invoice!.items) {
-        const products = await db.collection("products").find({ shopId: shop._id }).toArray();
-        const match = products.find((p) => p.name === item.inventoryName);
-        if (!match) continue;
-
-        const bottlesToRemove =
-          Number(item.qty) * Number(item.packQty) + Number(item.bottles ?? 0);
-
-        await db.collection("products").updateOne(
-          { _id: match._id, shopId: shop._id },
-          {
-            $set: {
-              quantity: Math.max(Number(match.quantity) - bottlesToRemove, 0),
-              updatedAt: new Date(),
-            },
-          },
-          { session },
-        );
-      }
-
-      await collection.deleteOne({ _id: invoice!._id }, { session });
+    const planned = items.map((item) => {
+      const doc = products.docs.find((entry) => entry.data().name === item.inventoryName);
+      return { item, doc, remove: bottles(item) };
     });
-  } finally {
-    await session.endSession();
-  }
 
-  const products = await db.collection("products").find({ shopId: shop._id }).toArray();
-  const totalStock = products.reduce((sum, p) => sum + Number(p.quantity || 0), 0);
+    for (const row of planned) {
+      if (!row.doc) continue;
+      if (Number(row.doc.data().quantity ?? 0) < row.remove) {
+        throw new Error("INVOICE_STOCK_UNAVAILABLE");
+      }
+    }
+
+    for (const row of planned) {
+      if (!row.doc) continue;
+      tx.update(row.doc.ref, {
+        quantity: Number(row.doc.data().quantity ?? 0) - row.remove,
+        updatedAt: new Date(),
+      });
+    }
+    tx.delete(invoiceRef);
+    const number = String(invoice.data()?.invoiceNumber ?? "");
+    if (number) tx.delete(col(shop.id, "invoiceIndex").doc(number));
+  });
+
+  const products = await col(shop.id, "products").get();
+  const totalStock = products.docs.reduce((sum, doc) => sum + Number(doc.data().quantity || 0), 0);
   return { totalStock };
 }

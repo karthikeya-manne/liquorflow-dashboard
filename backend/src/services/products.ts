@@ -1,46 +1,44 @@
-import { ObjectId } from "mongodb";
-import { getDb } from "../config/mongo.js";
+import { dayKey, getDb, toDate } from "../config/firestore.js";
 import type { ProductDoc, ShopDoc } from "../types/domain.js";
 import { toApiProduct } from "./productMapper.js";
 
+type Tx = FirebaseFirestore.Transaction;
+
+function productsCol(shopId: string) {
+  return getDb().collection("shops").doc(shopId).collection("products");
+}
+
+function toProduct(id: string, data: FirebaseFirestore.DocumentData): ProductDoc {
+  return {
+    id,
+    name: String(data.name ?? ""),
+    category: String(data.category ?? ""),
+    quantity: Number(data.quantity ?? 0),
+    price: Number(data.price ?? 0),
+    createdAt: toDate(data.createdAt),
+    updatedAt: toDate(data.updatedAt),
+  };
+}
+
 export async function listProducts(shop: ShopDoc) {
-  const db = getDb();
-  const products = await db
-    .collection<ProductDoc>("products")
-    .find({ shopId: shop._id })
-    .toArray();
-  return products.map(toApiProduct);
+  const snap = await productsCol(shop.id).get();
+  return snap.docs.map((doc) => toApiProduct(toProduct(doc.id, doc.data())));
 }
 
 export async function findProductInShop(shop: ShopDoc, productId: string): Promise<ProductDoc | null> {
-  const db = getDb();
-  const collection = db.collection<ProductDoc>("products");
-
-  const byLegacy = await collection.findOne({
-    shopId: shop._id,
-    legacyFirestoreId: productId,
-  });
-  if (byLegacy) return byLegacy;
-
-  if (ObjectId.isValid(productId)) {
-    return collection.findOne({
-      shopId: shop._id,
-      _id: new ObjectId(productId),
-    });
-  }
-
-  return null;
+  const snap = await productsCol(shop.id).doc(productId).get();
+  if (!snap.exists) return null;
+  return toProduct(snap.id, snap.data()!);
 }
 
 export async function createProduct(
   shop: ShopDoc,
   input: { name: string; category: string; price: number; quantity?: number },
 ) {
-  const db = getDb();
   const now = new Date();
+  const ref = productsCol(shop.id).doc();
   const doc: ProductDoc = {
-    _id: new ObjectId(),
-    shopId: shop._id,
+    id: ref.id,
     name: input.name.trim(),
     category: input.category,
     price: input.price,
@@ -48,7 +46,7 @@ export async function createProduct(
     createdAt: now,
     updatedAt: now,
   };
-  await db.collection<ProductDoc>("products").insertOne(doc);
+  await ref.set(doc);
   return toApiProduct(doc);
 }
 
@@ -57,68 +55,70 @@ export async function updateProduct(
   productId: string,
   patch: Partial<Pick<ProductDoc, "name" | "category" | "price" | "quantity">>,
 ) {
-  const existing = await findProductInShop(shop, productId);
-  if (!existing) throw new Error("SHOP_NOT_FOUND");
-
-  const db = getDb();
-  await db.collection<ProductDoc>("products").updateOne(
-    { _id: existing._id, shopId: shop._id },
-    {
-      $set: {
-        ...patch,
-        updatedAt: new Date(),
-      },
-    },
-  );
-
-  const updated = await db.collection<ProductDoc>("products").findOne({ _id: existing._id });
-  if (!updated) throw new Error("SHOP_NOT_FOUND");
-  return toApiProduct(updated);
+  const ref = productsCol(shop.id).doc(productId);
+  const existing = await ref.get();
+  if (!existing.exists) throw new Error("SHOP_NOT_FOUND");
+  if (patch.quantity != null && patch.quantity < 0) throw new Error("INSUFFICIENT_STOCK");
+  await ref.set({ ...patch, updatedAt: new Date() }, { merge: true });
+  const updated = await ref.get();
+  return toApiProduct(toProduct(updated.id, updated.data()!));
 }
 
 export async function deleteProduct(shop: ShopDoc, productId: string): Promise<void> {
-  const existing = await findProductInShop(shop, productId);
-  if (!existing) throw new Error("SHOP_NOT_FOUND");
-  const db = getDb();
-  await db.collection<ProductDoc>("products").deleteOne({ _id: existing._id, shopId: shop._id });
+  const ref = productsCol(shop.id).doc(productId);
+  const existing = await ref.get();
+  if (!existing.exists) throw new Error("SHOP_NOT_FOUND");
+  await ref.delete();
 }
 
-export async function adjustProductQuantity(
-  shop: ShopDoc,
-  productId: string,
-  delta: number,
-  session?: import("mongodb").ClientSession,
-): Promise<ProductDoc> {
-  const existing = await findProductInShop(shop, productId);
-  if (!existing) throw new Error("SHOP_NOT_FOUND");
-
-  const nextQty = Number(existing.quantity) + delta;
-  if (nextQty < 0) throw new Error("INSUFFICIENT_STOCK");
-
-  const db = getDb();
-  await db.collection<ProductDoc>("products").updateOne(
-    { _id: existing._id, shopId: shop._id },
-    { $set: { quantity: nextQty, updatedAt: new Date() } },
-    session ? { session } : undefined,
-  );
-
-  return { ...existing, quantity: nextQty };
+export async function adjustProductQuantity(shop: ShopDoc, productId: string, delta: number): Promise<ProductDoc> {
+  const [updated] = await adjustProductQuantities(shop, [{ productId, delta }]);
+  return updated!;
 }
 
-export async function setProductQuantity(
+export async function adjustProductQuantities(
   shop: ShopDoc,
-  productId: string,
-  quantity: number,
-  session?: import("mongodb").ClientSession,
-): Promise<void> {
-  const existing = await findProductInShop(shop, productId);
-  if (!existing) throw new Error("SHOP_NOT_FOUND");
-  if (quantity < 0) throw new Error("INSUFFICIENT_STOCK");
-
+  lines: Array<{ productId: string; delta: number }>,
+  actorUid?: string,
+): Promise<ProductDoc[]> {
   const db = getDb();
-  await db.collection<ProductDoc>("products").updateOne(
-    { _id: existing._id, shopId: shop._id },
-    { $set: { quantity, updatedAt: new Date() } },
-    session ? { session } : undefined,
-  );
+  return db.runTransaction(async (tx) => {
+    const reads = await Promise.all(
+      lines.map(async (line) => {
+        const ref = productsCol(shop.id).doc(line.productId);
+        const snap = await tx.get(ref);
+        return { line, ref, snap };
+      }),
+    );
+
+    for (const row of reads) {
+      if (!row.snap.exists) throw new Error("SHOP_NOT_FOUND");
+      const next = Number(row.snap.data()?.quantity ?? 0) + row.line.delta;
+      if (next < 0) throw new Error("INSUFFICIENT_STOCK");
+    }
+
+    const updated: ProductDoc[] = [];
+    for (const row of reads) {
+      const current = Number(row.snap.data()?.quantity ?? 0);
+      const next = current + row.line.delta;
+      tx.update(row.ref, { quantity: next, updatedAt: new Date() });
+      const movement = db.collection("shops").doc(shop.id).collection("stockMovements").doc();
+      tx.set(movement, {
+        productId: row.line.productId,
+        delta: row.line.delta,
+        reason: "adjustment",
+        actorUid: actorUid ?? shop.ownerUid,
+        createdAt: new Date(),
+        day: dayKey(new Date()),
+      });
+      updated.push(toProduct(row.ref.id, { ...row.snap.data(), quantity: next }));
+    }
+    return updated;
+  });
+}
+
+export async function readProductTx(tx: Tx, shopId: string, productId: string) {
+  const ref = getDb().collection("shops").doc(shopId).collection("products").doc(productId);
+  const snap = await tx.get(ref);
+  return { ref, snap };
 }

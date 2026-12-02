@@ -1,13 +1,13 @@
 # LiquorFlow production deployment
 
-Deploy the **frontend** and **backend** as separate services. MongoDB Atlas and Firebase Admin credentials stay on the backend only.
+Deploy the **frontend** and **backend** as separate services. Shop data lives in Cloud Firestore. Firebase Admin credentials stay on the backend only.
 
 ## Directory layout
 
 | Component | Root directory | Package |
 |-----------|----------------|---------|
 | Frontend (Vite + TanStack Start) | `liquorflow-dashboard-main/` | `package.json` at app root |
-| API (Express + MongoDB) | `liquorflow-dashboard-main/backend/` | `backend/package.json` |
+| API (Express + Cloud Firestore) | `liquorflow-dashboard-main/backend/` | `backend/package.json` |
 
 ## Frontend (e.g. Vercel, Cloudflare Pages, static host)
 
@@ -50,13 +50,11 @@ Auth uses the Firebase **client** SDK only. All shop data calls `VITE_API_BASE_U
 2. [Railway](https://railway.app/) → **New Project** → **Deploy from GitHub** → select the repo.
 3. **Settings** → **Root Directory** = `backend` (or deploy only the `backend` folder as a service).
 4. **Variables** — copy from `backend/.env` (do not commit `.env`):
-   - `MONGODB_URI`, `MONGODB_DB_NAME`
    - `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (paste key with literal `\n` newlines as in `.env`)
    - `CLIENT_ORIGIN` = your production frontend URL(s), comma-separated
    - Railway sets `PORT` automatically — leave `HOST` unset or `0.0.0.0`
 5. **Networking** → generate a public domain (e.g. `https://liquorflow-api.up.railway.app`).
-6. Atlas → **Network Access** → allow `0.0.0.0/0` (or Railway’s egress IPs if you restrict later).
-7. Smoke test: `GET https://<your-railway-domain>/health`
+6. Smoke test: `GET https://<your-railway-domain>/health`
 8. Frontend build env: `VITE_API_BASE_URL=https://<your-railway-domain>` then rebuild/redeploy the frontend.
 
 `backend/Dockerfile` + `railway.toml` are included for Docker-based deploys.
@@ -73,8 +71,6 @@ Auth uses the Firebase **client** SDK only. All shop data calls `VITE_API_BASE_U
 
    | Key | Notes |
    |-----|--------|
-   | `MONGODB_URI` | Atlas SRV string |
-   | `MONGODB_DB_NAME` | `liquorflow` |
    | `FIREBASE_PROJECT_ID` | Same as web app |
    | `FIREBASE_CLIENT_EMAIL` | Service account |
    | `FIREBASE_PRIVATE_KEY` | Paste in Render’s **multiline** secret field (full `-----BEGIN PRIVATE KEY-----` block), or one line with `\n` between lines |
@@ -83,9 +79,8 @@ Auth uses the Firebase **client** SDK only. All shop data calls `VITE_API_BASE_U
 
    Render injects `PORT` automatically.
 
-7. Atlas → **Network Access** → allow `0.0.0.0/0` (Render has no fixed egress IP on free tier).
-8. After deploy, open `https://<service>.onrender.com/health`.
-9. Optional: `backend/render.yaml` can seed a blueprint; secrets still go in the dashboard.
+7. After deploy, open `https://<service>.onrender.com/health`.
+8. Optional: `backend/render.yaml` can seed a blueprint; secrets still go in the dashboard.
 
 #### Android (Capacitor) + Render API
 
@@ -121,8 +116,6 @@ Listens on `process.env.PORT` (default `5000`) and `HOST` (default `0.0.0.0`).
 
 | Variable | Required | Notes |
 |----------|----------|--------|
-| `MONGODB_URI` | Yes | Atlas connection string — server only |
-| `MONGODB_DB_NAME` | Yes | e.g. `liquorflow` |
 | `FIREBASE_PROJECT_ID` | Yes | Same project as client Auth |
 | `FIREBASE_CLIENT_EMAIL` | Yes | Service account |
 | `FIREBASE_PRIVATE_KEY` | Yes | Use `\n` for newlines in platform UI |
@@ -152,7 +145,7 @@ CLIENT_ORIGIN=https://app.yourdomain.com,https://www.yourdomain.com
 - [ ] `.env` and `backend/.env` are **not** in Git (see `.gitignore`)
 - [ ] No `firebase-adminsdk*.json` committed — use env vars
 - [ ] `VITE_*` contains only Firebase **web** config + public API URL
-- [ ] Atlas network access allows backend egress IPs (or `0.0.0.0/0` during setup, then restrict)
+- [ ] Cloud Firestore is enabled on the same Firebase project as Authentication
 - [ ] `CLIENT_ORIGIN` matches exact production frontend origin (scheme + host)
 
 ## Post-deploy smoke test
@@ -163,6 +156,6 @@ CLIENT_ORIGIN=https://app.yourdomain.com,https://www.yourdomain.com
 4. Complete a test sale → stock and sales history update.
 5. `GET https://api.yourdomain.com/health` returns OK.
 
-## Data migration
+## Data
 
-Run Firestore → MongoDB from a secure machine with Admin credentials — see `MIGRATION.md`. Do not run migration automatically on deploy.
+Shop records are stored in Cloud Firestore by the API. Deploy `backend/firestore.rules` from the Firebase CLI when you want client access locked down. The API uses the Admin SDK.

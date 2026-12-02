@@ -1,8 +1,6 @@
 import { z } from "zod";
 
 const envSchema = z.object({
-  MONGODB_URI: z.string().min(1),
-  MONGODB_DB_NAME: z.string().min(1).default("liquorflow"),
   FIREBASE_PROJECT_ID: z.string().min(1),
   FIREBASE_CLIENT_EMAIL: z.string().min(1),
   FIREBASE_PRIVATE_KEY: z.string().min(1),
@@ -34,8 +32,6 @@ export function getEnv(): Env {
   if (cached) return cached;
 
   const parsed = envSchema.safeParse({
-    MONGODB_URI: process.env.MONGODB_URI,
-    MONGODB_DB_NAME: process.env.MONGODB_DB_NAME ?? "liquorflow",
     FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID,
     FIREBASE_CLIENT_EMAIL: process.env.FIREBASE_CLIENT_EMAIL,
     FIREBASE_PRIVATE_KEY: process.env.FIREBASE_PRIVATE_KEY

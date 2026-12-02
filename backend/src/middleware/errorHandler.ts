@@ -27,6 +27,14 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
       res.status(409).json({ error: "Invoice already processed" });
       return;
     }
+    if (err.message === "INVOICE_STOCK_UNAVAILABLE") {
+      res.status(409).json({ error: "Imported stock has already been sold" });
+      return;
+    }
+    if (err.message === "SHOP_INACTIVE") {
+      res.status(403).json({ error: "Shop is inactive" });
+      return;
+    }
   }
 
   console.error("Unhandled error:", err);

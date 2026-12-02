@@ -1,31 +1,27 @@
-import { ObjectId } from "mongodb";
-import { getDb } from "../config/mongo.js";
+import { getDb } from "../config/firestore.js";
 import type { ShopDoc } from "../types/domain.js";
-import { shopPublicId } from "./shopAccess.js";
+import { shopPublicId, toShop } from "./shopAccess.js";
 import { syncShopCatalog } from "./syncCatalog.js";
 
-export async function listShopsForUser(uid: string) {
-  const db = getDb();
-  const shops = await db.collection<ShopDoc>("shops").find({ ownerUid: uid }).toArray();
-  return shops.map((shop) => ({
-    id: shopPublicId(shop),
-    ownerUid: shop.ownerUid,
-    ownerEmail: shop.ownerEmail,
-    shopName: shop.shopName,
-    shopCategory: shop.shopCategory,
-    createdAt: shop.createdAt.toISOString(),
-  }));
-}
-
-export async function getShopForUser(shop: ShopDoc) {
+function toApi(shop: ShopDoc) {
   return {
     id: shopPublicId(shop),
     ownerUid: shop.ownerUid,
     ownerEmail: shop.ownerEmail,
     shopName: shop.shopName,
     shopCategory: shop.shopCategory,
+    status: shop.status,
     createdAt: shop.createdAt.toISOString(),
   };
+}
+
+export async function listShopsForUser(uid: string) {
+  const snap = await getDb().collection("shops").where("ownerUid", "==", uid).limit(50).get();
+  return snap.docs.map((doc) => toApi(toShop(doc.id, doc.data())));
+}
+
+export async function getShopForUser(shop: ShopDoc) {
+  return toApi(shop);
 }
 
 export async function createShop(input: {
@@ -34,50 +30,27 @@ export async function createShop(input: {
   shopName: string;
   shopCategory: string;
 }) {
-  const db = getDb();
   const now = new Date();
-  const legacyFirestoreId = new ObjectId().toHexString();
-
-  const shop: ShopDoc = {
-    _id: new ObjectId(),
-    legacyFirestoreId,
+  const ref = getDb().collection("shops").doc();
+  const data = {
     ownerUid: input.ownerUid,
     ownerEmail: input.ownerEmail,
-    shopName: input.shopName,
+    shopName: input.shopName.trim(),
     shopCategory: input.shopCategory,
+    status: "active",
+    subscriptionPlan: "standard",
     createdAt: now,
     updatedAt: now,
   };
-
-  await db.collection<ShopDoc>("shops").insertOne(shop);
+  await ref.set(data);
+  const shop = toShop(ref.id, data);
   await syncShopCatalog(shop);
-
-  return {
-    id: legacyFirestoreId,
-    ownerUid: shop.ownerUid,
-    ownerEmail: shop.ownerEmail,
-    shopName: shop.shopName,
-    shopCategory: shop.shopCategory,
-    createdAt: shop.createdAt.toISOString(),
-  };
+  return toApi(shop);
 }
 
-export async function updateShop(
-  shop: ShopDoc,
-  patch: { shopName?: string; ownerEmail?: string },
-) {
-  const db = getDb();
-  await db.collection<ShopDoc>("shops").updateOne(
-    { _id: shop._id },
-    {
-      $set: {
-        ...patch,
-        updatedAt: new Date(),
-      },
-    },
-  );
-
-  const updated = await db.collection<ShopDoc>("shops").findOne({ _id: shop._id });
-  if (!updated) throw new Error("SHOP_NOT_FOUND");
-  return getShopForUser(updated);
+export async function updateShop(shop: ShopDoc, patch: { shopName?: string; ownerEmail?: string }) {
+  const ref = getDb().collection("shops").doc(shop.id);
+  await ref.set({ ...patch, updatedAt: new Date() }, { merge: true });
+  const updated = await ref.get();
+  return toApi(toShop(updated.id, updated.data()!));
 }
