@@ -15,6 +15,10 @@ export type Product = {
   category: string;
   quantity: number;
   price: number;
+  barcode?: string;
+  unit?: string;
+  unitsPerScan?: number;
+  productStatus?: "active" | "inactive";
 };
 
 export type Sale = {

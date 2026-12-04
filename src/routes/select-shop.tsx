@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { getFirebaseAuth } from "../lib/firebase";
 import { listShops } from "@/lib/api/liquorflow";
 import { requireAuthBeforeLoad } from "@/lib/require-auth";
+import { useSessionRole } from "@/lib/session-role";
 
 export const Route = createFileRoute("/select-shop")({
   ssr: false,
@@ -11,8 +12,15 @@ export const Route = createFileRoute("/select-shop")({
 });
 
 function SelectShopPage() {
+  const { profile, ready } = useSessionRole();
   const [shops, setShops] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (ready && profile?.role === "depot_admin") {
+      window.location.replace("/depot");
+    }
+  }, [ready, profile]);
 
   useEffect(() => {
     const unsubscribe = getFirebaseAuth().onAuthStateChanged(
@@ -51,7 +59,7 @@ function SelectShopPage() {
     window.location.href = "/dashboard";
   }
 
-  if (loading) {
+  if (!ready || profile?.role === "depot_admin" || loading) {
     return (
       <div className="min-h-screen bg-black text-white flex items-center justify-center">
         Loading Shops...

@@ -4,13 +4,11 @@ import { useState } from "react";
 
   import {
     createProduct,
-    importInvoice,
-    listInvoices,
     listProducts,
   } from "@/lib/api/liquorflow";
   import { getCurrentShopId } from "@/lib/currentShop";
-
-  import { useRef } from "react";
+  import { acceptIncoming, listIncoming, submitIncomingInvoice, type StockDispatch } from "@/lib/api/portal";
+  import { matchCatalogProduct } from "@/lib/invoice-pdf";
 
   import { productMapping }
 from "../data/productMapping";
@@ -36,9 +34,6 @@ function InvoiceUploadPage() {
 
   const [selectedFileName, setSelectedFileName] =
   useState("");
-    
-  const fileInputRef =
-  useRef<HTMLInputElement>(null);
 
   const [invoiceItems, setInvoiceItems] =
   useState<any[]>([]);
@@ -63,13 +58,8 @@ function InvoiceUploadPage() {
     setNewProductName] =
     useState("");
 
-    const [openingStock,
-      setOpeningStock] =
-      useState(0);
-
-      const [uploading,
-        setUploading] =
-        useState(false);
+    const [uploading, setUploading] = useState(false);
+    const [comparison, setComparison] = useState<StockDispatch | null>(null);
 
         
 
@@ -87,6 +77,7 @@ function InvoiceUploadPage() {
     setSelectedFileName(
       file.name
     );
+    setComparison(null);
   
     let fullText = "";
 
@@ -267,14 +258,13 @@ if (
           productMapping[invoiceName as keyof typeof productMapping]
         );
 
-        const existsInInventory =
-  inventoryProducts.some(
-    (p) =>
-      p.name ===
-      inventoryName
-  );
+        const product = matchCatalogProduct(inventoryProducts, {
+          inventoryName,
+          bottles: qty * packQty + bottles,
+          sizeMl,
+        });
 
-if (!existsInInventory) {
+if (!product) {
 
   missing.push({
 
@@ -296,6 +286,8 @@ if (!existsInInventory) {
         invoiceName,
       
         inventoryName,
+
+        productId: product.id,
       
         qty,
       
@@ -326,68 +318,54 @@ if (!existsInInventory) {
   
   }
 
-  async function refillInventory() {
+  function invoiceBottles(item: { qty: number; packQty: number; bottles: number }) {
+    return Number(item.qty) * Number(item.packQty) + Number(item.bottles ?? 0);
+  }
 
+  async function compareStock() {
     setUploading(true);
-
-    let shopId: string;
+    setComparison(null);
     try {
-      shopId = getCurrentShopId();
-    } catch {
-      toast.error("Shop not found");
-      setUploading(false);
-      return;
-    }
-
-    if (!invoiceNumber) {
-
-      toast.error(
-        "Invoice number not found"
+      const shopId = getCurrentShopId();
+      const incoming = await listIncoming(shopId);
+      const waiting = incoming.dispatches.filter((row) => row.status !== "accepted");
+      const tagged = waiting.find(
+        (row) => row.invoiceBarcode && invoiceNumber && row.invoiceBarcode.toUpperCase() === invoiceNumber.toUpperCase(),
       );
+      const target = tagged ?? waiting[0];
+      if (!target) {
+        toast.error("No warehouse dispatch is waiting to compare");
+        return;
+      }
+      const lines = invoiceItems
+        .filter((item) => item.productId)
+        .map((item) => ({ productId: item.productId as string, quantity: invoiceBottles(item) }));
+      if (lines.length === 0) {
+        toast.error("No invoice products matched the shop inventory");
+        return;
+      }
+      const result = await submitIncomingInvoice(shopId, target.id, lines);
+      setComparison(result);
+      if (result.status === "matched") toast.success("Invoice matches the warehouse dispatch");
+      else toast.error("Invoice quantities do not match the warehouse dispatch");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not compare stock");
+    } finally {
       setUploading(false);
-      return;
-    
     }
+  }
 
-    const existingInvoices = await listInvoices(shopId);
-    if (existingInvoices.some((inv) => inv.invoiceNumber === invoiceNumber)) {
-      toast.error("Invoice already processed");
+  async function addToInventory() {
+    if (!comparison || comparison.status !== "matched") return;
+    setUploading(true);
+    try {
+      const accepted = await acceptIncoming(getCurrentShopId(), comparison.id);
+      setComparison(accepted);
+      toast.success("Stock added to inventory");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not add stock");
+    } finally {
       setUploading(false);
-      return;
-    }
-
-    const { totalStock } = await importInvoice(shopId, {
-      invoiceNumber,
-      items: invoiceItems,
-    });
-
-    const today = new Date().toISOString().split("T")[0];
-
-localStorage.setItem(
-  `openingStock-${today}`,
-  totalStock.toString()
-);
-
-localStorage.setItem(
-  `closingStock-${today}`,
-  totalStock.toString()
-);
-
-setOpeningStock(
-  totalStock
-);
-
-
-
-toast.success(
-      "Inventory Refilled Successfully"
-    );
-    setUploading(false);
-    setInvoiceItems([]);
-    if (fileInputRef.current) {
-
-      fileInputRef.current.value = "";
-    
     }
   }
 
@@ -651,25 +629,53 @@ toast.success(
 
 )}
               <button
-  onClick={refillInventory}
+  onClick={() => void compareStock()}
   disabled={uploading}
   className="
     mt-6
-    bg-green-500
-    hover:bg-green-600
+    bg-orange-500
+    hover:bg-orange-600
     px-6
     py-3
     rounded-xl
     font-bold
+    text-black
     disabled:opacity-50
   "
 >
-  {
-    uploading
-      ? "Refilling..."
-      : " Refill Inventory"
-  }
+  {uploading ? "Comparing..." : "Compare stock"}
 </button>
+{comparison ? (
+  <div className="mt-6 bg-zinc-900 p-4 rounded-xl">
+    <h3 className="text-xl font-bold mb-3">
+      {comparison.code} · {comparison.status}
+    </h3>
+    {comparison.comparison.map((line) => (
+      <div key={line.productId} className="py-2 border-b border-zinc-700 flex justify-between text-sm">
+        <span>{line.productName}</span>
+        <span>
+          Invoice {line.invoiceQuantity} · Warehouse {line.depotQuantity} · {line.status}
+        </span>
+      </div>
+    ))}
+    {comparison.status === "matched" ? (
+      <button
+        type="button"
+        onClick={() => void addToInventory()}
+        disabled={uploading}
+        className="mt-4 bg-green-500 hover:bg-green-600 px-6 py-3 rounded-xl font-bold disabled:opacity-50"
+      >
+        {uploading ? "Adding..." : "Add to inventory"}
+      </button>
+    ) : null}
+    {comparison.status === "mismatch" ? (
+      <p className="mt-4 text-sm text-red-300">Quantities do not match. Stock was not added.</p>
+    ) : null}
+    {comparison.status === "accepted" ? (
+      <p className="mt-4 text-sm text-green-300">Stock was added to inventory.</p>
+    ) : null}
+  </div>
+) : null}
   
             </div>
   

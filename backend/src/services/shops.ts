@@ -50,7 +50,10 @@ export async function createShop(input: {
 
 export async function updateShop(shop: ShopDoc, patch: { shopName?: string; ownerEmail?: string }) {
   const ref = getDb().collection("shops").doc(shop.id);
-  await ref.set({ ...patch, updatedAt: new Date() }, { merge: true });
+  const safe: { shopName?: string; ownerEmail?: string; updatedAt: Date } = { updatedAt: new Date() };
+  if (patch.shopName) safe.shopName = patch.shopName;
+  if (patch.ownerEmail) safe.ownerEmail = patch.ownerEmail;
+  await ref.set(safe, { merge: true });
   const updated = await ref.get();
   return toApi(toShop(updated.id, updated.data()!));
 }

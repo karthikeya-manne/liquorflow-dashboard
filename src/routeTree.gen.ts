@@ -13,19 +13,38 @@ import { Route as SelectShopRouteImport } from './routes/select-shop'
 import { Route as SalesHistoryRouteImport } from './routes/sales-history'
 import { Route as SalesRouteImport } from './routes/sales'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as PosRouteImport } from './routes/pos'
 import { Route as OrdersRouteImport } from './routes/orders'
 import { Route as MorningStocksRouteImport } from './routes/morning-stocks'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as InvoiceUploadRouteImport } from './routes/invoice-upload'
 import { Route as InvoiceHistoryRouteImport } from './routes/invoice-history'
 import { Route as InventoryRouteImport } from './routes/inventory'
+import { Route as IncomingRouteImport } from './routes/incoming'
+import { Route as GovernmentRouteImport } from './routes/government'
+import { Route as DepotRouteImport } from './routes/depot'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as CreateShopRouteImport } from './routes/create-shop'
 import { Route as CartRouteImport } from './routes/cart'
 import { Route as BillingRouteImport } from './routes/billing'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as GovernmentIndexRouteImport } from './routes/government.index'
+import { Route as DepotIndexRouteImport } from './routes/depot.index'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
+import { Route as GovernmentUsersRouteImport } from './routes/government.users'
+import { Route as GovernmentShopsRouteImport } from './routes/government.shops'
+import { Route as GovernmentDepotsRouteImport } from './routes/government.depots'
+import { Route as DepotStockRouteImport } from './routes/depot.stock'
+import { Route as DepotShopsRouteImport } from './routes/depot.shops'
+import { Route as DepotScanRouteImport } from './routes/depot.scan'
+import { Route as DepotReportsRouteImport } from './routes/depot.reports'
+import { Route as DepotRecordsRouteImport } from './routes/depot.records'
+import { Route as DepotProfileRouteImport } from './routes/depot.profile'
+import { Route as DepotNotificationsRouteImport } from './routes/depot.notifications'
+import { Route as DepotDispatchRouteImport } from './routes/depot.dispatch'
 import { Route as AppAlertsRouteImport } from './routes/_app.alerts'
+import { Route as GovernmentDepotsDepotIdRouteImport } from './routes/government.depots.$depotId'
+import { Route as DepotShopsShopIdRouteImport } from './routes/depot.shops.$shopId'
 
 const SelectShopRoute = SelectShopRouteImport.update({
   id: '/select-shop',
@@ -45,6 +64,11 @@ const SalesRoute = SalesRouteImport.update({
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PosRoute = PosRouteImport.update({
+  id: '/pos',
+  path: '/pos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OrdersRoute = OrdersRouteImport.update({
@@ -77,6 +101,21 @@ const InventoryRoute = InventoryRouteImport.update({
   path: '/inventory',
   getParentRoute: () => rootRouteImport,
 } as any)
+const IncomingRoute = IncomingRouteImport.update({
+  id: '/incoming',
+  path: '/incoming',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GovernmentRoute = GovernmentRouteImport.update({
+  id: '/government',
+  path: '/government',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DepotRoute = DepotRouteImport.update({
+  id: '/depot',
+  path: '/depot',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DashboardRoute = DashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -101,15 +140,90 @@ const AppRoute = AppRouteImport.update({
   id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GovernmentIndexRoute = GovernmentIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => GovernmentRoute,
+} as any)
+const DepotIndexRoute = DepotIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => DepotRoute,
+} as any)
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const GovernmentUsersRoute = GovernmentUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => GovernmentRoute,
+} as any)
+const GovernmentShopsRoute = GovernmentShopsRouteImport.update({
+  id: '/shops',
+  path: '/shops',
+  getParentRoute: () => GovernmentRoute,
+} as any)
+const GovernmentDepotsRoute = GovernmentDepotsRouteImport.update({
+  id: '/depots',
+  path: '/depots',
+  getParentRoute: () => GovernmentRoute,
+} as any)
+const DepotStockRoute = DepotStockRouteImport.update({
+  id: '/stock',
+  path: '/stock',
+  getParentRoute: () => DepotRoute,
+} as any)
+const DepotShopsRoute = DepotShopsRouteImport.update({
+  id: '/shops',
+  path: '/shops',
+  getParentRoute: () => DepotRoute,
+} as any)
+const DepotScanRoute = DepotScanRouteImport.update({
+  id: '/scan',
+  path: '/scan',
+  getParentRoute: () => DepotRoute,
+} as any)
+const DepotReportsRoute = DepotReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => DepotRoute,
+} as any)
+const DepotRecordsRoute = DepotRecordsRouteImport.update({
+  id: '/records',
+  path: '/records',
+  getParentRoute: () => DepotRoute,
+} as any)
+const DepotProfileRoute = DepotProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => DepotRoute,
+} as any)
+const DepotNotificationsRoute = DepotNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => DepotRoute,
+} as any)
+const DepotDispatchRoute = DepotDispatchRouteImport.update({
+  id: '/dispatch',
+  path: '/dispatch',
+  getParentRoute: () => DepotRoute,
+} as any)
 const AppAlertsRoute = AppAlertsRouteImport.update({
   id: '/alerts',
   path: '/alerts',
   getParentRoute: () => AppRoute,
+} as any)
+const GovernmentDepotsDepotIdRoute = GovernmentDepotsDepotIdRouteImport.update({
+  id: '/$depotId',
+  path: '/$depotId',
+  getParentRoute: () => GovernmentDepotsRoute,
+} as any)
+const DepotShopsShopIdRoute = DepotShopsShopIdRouteImport.update({
+  id: '/$shopId',
+  path: '/$shopId',
+  getParentRoute: () => DepotShopsRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -118,35 +232,71 @@ export interface FileRoutesByFullPath {
   '/cart': typeof CartRoute
   '/create-shop': typeof CreateShopRoute
   '/dashboard': typeof DashboardRoute
+  '/depot': typeof DepotRouteWithChildren
+  '/government': typeof GovernmentRouteWithChildren
+  '/incoming': typeof IncomingRoute
   '/inventory': typeof InventoryRoute
   '/invoice-history': typeof InvoiceHistoryRoute
   '/invoice-upload': typeof InvoiceUploadRoute
   '/login': typeof LoginRoute
   '/morning-stocks': typeof MorningStocksRoute
   '/orders': typeof OrdersRoute
+  '/pos': typeof PosRoute
   '/profile': typeof ProfileRoute
   '/sales': typeof SalesRoute
   '/sales-history': typeof SalesHistoryRoute
   '/select-shop': typeof SelectShopRoute
   '/alerts': typeof AppAlertsRoute
+  '/depot/dispatch': typeof DepotDispatchRoute
+  '/depot/notifications': typeof DepotNotificationsRoute
+  '/depot/profile': typeof DepotProfileRoute
+  '/depot/records': typeof DepotRecordsRoute
+  '/depot/reports': typeof DepotReportsRoute
+  '/depot/scan': typeof DepotScanRoute
+  '/depot/shops': typeof DepotShopsRouteWithChildren
+  '/depot/stock': typeof DepotStockRoute
+  '/government/depots': typeof GovernmentDepotsRouteWithChildren
+  '/government/shops': typeof GovernmentShopsRoute
+  '/government/users': typeof GovernmentUsersRoute
+  '/depot/': typeof DepotIndexRoute
+  '/government/': typeof GovernmentIndexRoute
+  '/depot/shops/$shopId': typeof DepotShopsShopIdRoute
+  '/government/depots/$depotId': typeof GovernmentDepotsDepotIdRoute
 }
 export interface FileRoutesByTo {
   '/billing': typeof BillingRoute
   '/cart': typeof CartRoute
   '/create-shop': typeof CreateShopRoute
   '/dashboard': typeof DashboardRoute
+  '/incoming': typeof IncomingRoute
   '/inventory': typeof InventoryRoute
   '/invoice-history': typeof InvoiceHistoryRoute
   '/invoice-upload': typeof InvoiceUploadRoute
   '/login': typeof LoginRoute
   '/morning-stocks': typeof MorningStocksRoute
   '/orders': typeof OrdersRoute
+  '/pos': typeof PosRoute
   '/profile': typeof ProfileRoute
   '/sales': typeof SalesRoute
   '/sales-history': typeof SalesHistoryRoute
   '/select-shop': typeof SelectShopRoute
   '/alerts': typeof AppAlertsRoute
+  '/depot/dispatch': typeof DepotDispatchRoute
+  '/depot/notifications': typeof DepotNotificationsRoute
+  '/depot/profile': typeof DepotProfileRoute
+  '/depot/records': typeof DepotRecordsRoute
+  '/depot/reports': typeof DepotReportsRoute
+  '/depot/scan': typeof DepotScanRoute
+  '/depot/shops': typeof DepotShopsRouteWithChildren
+  '/depot/stock': typeof DepotStockRoute
+  '/government/depots': typeof GovernmentDepotsRouteWithChildren
+  '/government/shops': typeof GovernmentShopsRoute
+  '/government/users': typeof GovernmentUsersRoute
   '/': typeof AppIndexRoute
+  '/depot': typeof DepotIndexRoute
+  '/government': typeof GovernmentIndexRoute
+  '/depot/shops/$shopId': typeof DepotShopsShopIdRoute
+  '/government/depots/$depotId': typeof GovernmentDepotsDepotIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -155,18 +305,37 @@ export interface FileRoutesById {
   '/cart': typeof CartRoute
   '/create-shop': typeof CreateShopRoute
   '/dashboard': typeof DashboardRoute
+  '/depot': typeof DepotRouteWithChildren
+  '/government': typeof GovernmentRouteWithChildren
+  '/incoming': typeof IncomingRoute
   '/inventory': typeof InventoryRoute
   '/invoice-history': typeof InvoiceHistoryRoute
   '/invoice-upload': typeof InvoiceUploadRoute
   '/login': typeof LoginRoute
   '/morning-stocks': typeof MorningStocksRoute
   '/orders': typeof OrdersRoute
+  '/pos': typeof PosRoute
   '/profile': typeof ProfileRoute
   '/sales': typeof SalesRoute
   '/sales-history': typeof SalesHistoryRoute
   '/select-shop': typeof SelectShopRoute
   '/_app/alerts': typeof AppAlertsRoute
+  '/depot/dispatch': typeof DepotDispatchRoute
+  '/depot/notifications': typeof DepotNotificationsRoute
+  '/depot/profile': typeof DepotProfileRoute
+  '/depot/records': typeof DepotRecordsRoute
+  '/depot/reports': typeof DepotReportsRoute
+  '/depot/scan': typeof DepotScanRoute
+  '/depot/shops': typeof DepotShopsRouteWithChildren
+  '/depot/stock': typeof DepotStockRoute
+  '/government/depots': typeof GovernmentDepotsRouteWithChildren
+  '/government/shops': typeof GovernmentShopsRoute
+  '/government/users': typeof GovernmentUsersRoute
   '/_app/': typeof AppIndexRoute
+  '/depot/': typeof DepotIndexRoute
+  '/government/': typeof GovernmentIndexRoute
+  '/depot/shops/$shopId': typeof DepotShopsShopIdRoute
+  '/government/depots/$depotId': typeof GovernmentDepotsDepotIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -176,35 +345,71 @@ export interface FileRouteTypes {
     | '/cart'
     | '/create-shop'
     | '/dashboard'
+    | '/depot'
+    | '/government'
+    | '/incoming'
     | '/inventory'
     | '/invoice-history'
     | '/invoice-upload'
     | '/login'
     | '/morning-stocks'
     | '/orders'
+    | '/pos'
     | '/profile'
     | '/sales'
     | '/sales-history'
     | '/select-shop'
     | '/alerts'
+    | '/depot/dispatch'
+    | '/depot/notifications'
+    | '/depot/profile'
+    | '/depot/records'
+    | '/depot/reports'
+    | '/depot/scan'
+    | '/depot/shops'
+    | '/depot/stock'
+    | '/government/depots'
+    | '/government/shops'
+    | '/government/users'
+    | '/depot/'
+    | '/government/'
+    | '/depot/shops/$shopId'
+    | '/government/depots/$depotId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/billing'
     | '/cart'
     | '/create-shop'
     | '/dashboard'
+    | '/incoming'
     | '/inventory'
     | '/invoice-history'
     | '/invoice-upload'
     | '/login'
     | '/morning-stocks'
     | '/orders'
+    | '/pos'
     | '/profile'
     | '/sales'
     | '/sales-history'
     | '/select-shop'
     | '/alerts'
+    | '/depot/dispatch'
+    | '/depot/notifications'
+    | '/depot/profile'
+    | '/depot/records'
+    | '/depot/reports'
+    | '/depot/scan'
+    | '/depot/shops'
+    | '/depot/stock'
+    | '/government/depots'
+    | '/government/shops'
+    | '/government/users'
     | '/'
+    | '/depot'
+    | '/government'
+    | '/depot/shops/$shopId'
+    | '/government/depots/$depotId'
   id:
     | '__root__'
     | '/_app'
@@ -212,18 +417,37 @@ export interface FileRouteTypes {
     | '/cart'
     | '/create-shop'
     | '/dashboard'
+    | '/depot'
+    | '/government'
+    | '/incoming'
     | '/inventory'
     | '/invoice-history'
     | '/invoice-upload'
     | '/login'
     | '/morning-stocks'
     | '/orders'
+    | '/pos'
     | '/profile'
     | '/sales'
     | '/sales-history'
     | '/select-shop'
     | '/_app/alerts'
+    | '/depot/dispatch'
+    | '/depot/notifications'
+    | '/depot/profile'
+    | '/depot/records'
+    | '/depot/reports'
+    | '/depot/scan'
+    | '/depot/shops'
+    | '/depot/stock'
+    | '/government/depots'
+    | '/government/shops'
+    | '/government/users'
     | '/_app/'
+    | '/depot/'
+    | '/government/'
+    | '/depot/shops/$shopId'
+    | '/government/depots/$depotId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -232,12 +456,16 @@ export interface RootRouteChildren {
   CartRoute: typeof CartRoute
   CreateShopRoute: typeof CreateShopRoute
   DashboardRoute: typeof DashboardRoute
+  DepotRoute: typeof DepotRouteWithChildren
+  GovernmentRoute: typeof GovernmentRouteWithChildren
+  IncomingRoute: typeof IncomingRoute
   InventoryRoute: typeof InventoryRoute
   InvoiceHistoryRoute: typeof InvoiceHistoryRoute
   InvoiceUploadRoute: typeof InvoiceUploadRoute
   LoginRoute: typeof LoginRoute
   MorningStocksRoute: typeof MorningStocksRoute
   OrdersRoute: typeof OrdersRoute
+  PosRoute: typeof PosRoute
   ProfileRoute: typeof ProfileRoute
   SalesRoute: typeof SalesRoute
   SalesHistoryRoute: typeof SalesHistoryRoute
@@ -272,6 +500,13 @@ declare module '@tanstack/react-router' {
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pos': {
+      id: '/pos'
+      path: '/pos'
+      fullPath: '/pos'
+      preLoaderRoute: typeof PosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/orders': {
@@ -316,6 +551,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InventoryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/incoming': {
+      id: '/incoming'
+      path: '/incoming'
+      fullPath: '/incoming'
+      preLoaderRoute: typeof IncomingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/government': {
+      id: '/government'
+      path: '/government'
+      fullPath: '/government'
+      preLoaderRoute: typeof GovernmentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/depot': {
+      id: '/depot'
+      path: '/depot'
+      fullPath: '/depot'
+      preLoaderRoute: typeof DepotRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dashboard': {
       id: '/dashboard'
       path: '/dashboard'
@@ -351,6 +607,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/government/': {
+      id: '/government/'
+      path: '/'
+      fullPath: '/government/'
+      preLoaderRoute: typeof GovernmentIndexRouteImport
+      parentRoute: typeof GovernmentRoute
+    }
+    '/depot/': {
+      id: '/depot/'
+      path: '/'
+      fullPath: '/depot/'
+      preLoaderRoute: typeof DepotIndexRouteImport
+      parentRoute: typeof DepotRoute
+    }
     '/_app/': {
       id: '/_app/'
       path: '/'
@@ -358,12 +628,103 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/government/users': {
+      id: '/government/users'
+      path: '/users'
+      fullPath: '/government/users'
+      preLoaderRoute: typeof GovernmentUsersRouteImport
+      parentRoute: typeof GovernmentRoute
+    }
+    '/government/shops': {
+      id: '/government/shops'
+      path: '/shops'
+      fullPath: '/government/shops'
+      preLoaderRoute: typeof GovernmentShopsRouteImport
+      parentRoute: typeof GovernmentRoute
+    }
+    '/government/depots': {
+      id: '/government/depots'
+      path: '/depots'
+      fullPath: '/government/depots'
+      preLoaderRoute: typeof GovernmentDepotsRouteImport
+      parentRoute: typeof GovernmentRoute
+    }
+    '/depot/stock': {
+      id: '/depot/stock'
+      path: '/stock'
+      fullPath: '/depot/stock'
+      preLoaderRoute: typeof DepotStockRouteImport
+      parentRoute: typeof DepotRoute
+    }
+    '/depot/shops': {
+      id: '/depot/shops'
+      path: '/shops'
+      fullPath: '/depot/shops'
+      preLoaderRoute: typeof DepotShopsRouteImport
+      parentRoute: typeof DepotRoute
+    }
+    '/depot/scan': {
+      id: '/depot/scan'
+      path: '/scan'
+      fullPath: '/depot/scan'
+      preLoaderRoute: typeof DepotScanRouteImport
+      parentRoute: typeof DepotRoute
+    }
+    '/depot/reports': {
+      id: '/depot/reports'
+      path: '/reports'
+      fullPath: '/depot/reports'
+      preLoaderRoute: typeof DepotReportsRouteImport
+      parentRoute: typeof DepotRoute
+    }
+    '/depot/records': {
+      id: '/depot/records'
+      path: '/records'
+      fullPath: '/depot/records'
+      preLoaderRoute: typeof DepotRecordsRouteImport
+      parentRoute: typeof DepotRoute
+    }
+    '/depot/profile': {
+      id: '/depot/profile'
+      path: '/profile'
+      fullPath: '/depot/profile'
+      preLoaderRoute: typeof DepotProfileRouteImport
+      parentRoute: typeof DepotRoute
+    }
+    '/depot/notifications': {
+      id: '/depot/notifications'
+      path: '/notifications'
+      fullPath: '/depot/notifications'
+      preLoaderRoute: typeof DepotNotificationsRouteImport
+      parentRoute: typeof DepotRoute
+    }
+    '/depot/dispatch': {
+      id: '/depot/dispatch'
+      path: '/dispatch'
+      fullPath: '/depot/dispatch'
+      preLoaderRoute: typeof DepotDispatchRouteImport
+      parentRoute: typeof DepotRoute
+    }
     '/_app/alerts': {
       id: '/_app/alerts'
       path: '/alerts'
       fullPath: '/alerts'
       preLoaderRoute: typeof AppAlertsRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/government/depots/$depotId': {
+      id: '/government/depots/$depotId'
+      path: '/$depotId'
+      fullPath: '/government/depots/$depotId'
+      preLoaderRoute: typeof GovernmentDepotsDepotIdRouteImport
+      parentRoute: typeof GovernmentDepotsRoute
+    }
+    '/depot/shops/$shopId': {
+      id: '/depot/shops/$shopId'
+      path: '/$shopId'
+      fullPath: '/depot/shops/$shopId'
+      preLoaderRoute: typeof DepotShopsShopIdRouteImport
+      parentRoute: typeof DepotShopsRoute
     }
   }
 }
@@ -380,18 +741,89 @@ const AppRouteChildren: AppRouteChildren = {
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
+interface DepotShopsRouteChildren {
+  DepotShopsShopIdRoute: typeof DepotShopsShopIdRoute
+}
+
+const DepotShopsRouteChildren: DepotShopsRouteChildren = {
+  DepotShopsShopIdRoute: DepotShopsShopIdRoute,
+}
+
+const DepotShopsRouteWithChildren = DepotShopsRoute._addFileChildren(
+  DepotShopsRouteChildren,
+)
+
+interface DepotRouteChildren {
+  DepotDispatchRoute: typeof DepotDispatchRoute
+  DepotNotificationsRoute: typeof DepotNotificationsRoute
+  DepotProfileRoute: typeof DepotProfileRoute
+  DepotRecordsRoute: typeof DepotRecordsRoute
+  DepotReportsRoute: typeof DepotReportsRoute
+  DepotScanRoute: typeof DepotScanRoute
+  DepotShopsRoute: typeof DepotShopsRouteWithChildren
+  DepotStockRoute: typeof DepotStockRoute
+  DepotIndexRoute: typeof DepotIndexRoute
+}
+
+const DepotRouteChildren: DepotRouteChildren = {
+  DepotDispatchRoute: DepotDispatchRoute,
+  DepotNotificationsRoute: DepotNotificationsRoute,
+  DepotProfileRoute: DepotProfileRoute,
+  DepotRecordsRoute: DepotRecordsRoute,
+  DepotReportsRoute: DepotReportsRoute,
+  DepotScanRoute: DepotScanRoute,
+  DepotShopsRoute: DepotShopsRouteWithChildren,
+  DepotStockRoute: DepotStockRoute,
+  DepotIndexRoute: DepotIndexRoute,
+}
+
+const DepotRouteWithChildren = DepotRoute._addFileChildren(DepotRouteChildren)
+
+interface GovernmentDepotsRouteChildren {
+  GovernmentDepotsDepotIdRoute: typeof GovernmentDepotsDepotIdRoute
+}
+
+const GovernmentDepotsRouteChildren: GovernmentDepotsRouteChildren = {
+  GovernmentDepotsDepotIdRoute: GovernmentDepotsDepotIdRoute,
+}
+
+const GovernmentDepotsRouteWithChildren =
+  GovernmentDepotsRoute._addFileChildren(GovernmentDepotsRouteChildren)
+
+interface GovernmentRouteChildren {
+  GovernmentDepotsRoute: typeof GovernmentDepotsRouteWithChildren
+  GovernmentShopsRoute: typeof GovernmentShopsRoute
+  GovernmentUsersRoute: typeof GovernmentUsersRoute
+  GovernmentIndexRoute: typeof GovernmentIndexRoute
+}
+
+const GovernmentRouteChildren: GovernmentRouteChildren = {
+  GovernmentDepotsRoute: GovernmentDepotsRouteWithChildren,
+  GovernmentShopsRoute: GovernmentShopsRoute,
+  GovernmentUsersRoute: GovernmentUsersRoute,
+  GovernmentIndexRoute: GovernmentIndexRoute,
+}
+
+const GovernmentRouteWithChildren = GovernmentRoute._addFileChildren(
+  GovernmentRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   BillingRoute: BillingRoute,
   CartRoute: CartRoute,
   CreateShopRoute: CreateShopRoute,
   DashboardRoute: DashboardRoute,
+  DepotRoute: DepotRouteWithChildren,
+  GovernmentRoute: GovernmentRouteWithChildren,
+  IncomingRoute: IncomingRoute,
   InventoryRoute: InventoryRoute,
   InvoiceHistoryRoute: InvoiceHistoryRoute,
   InvoiceUploadRoute: InvoiceUploadRoute,
   LoginRoute: LoginRoute,
   MorningStocksRoute: MorningStocksRoute,
   OrdersRoute: OrdersRoute,
+  PosRoute: PosRoute,
   ProfileRoute: ProfileRoute,
   SalesRoute: SalesRoute,
   SalesHistoryRoute: SalesHistoryRoute,

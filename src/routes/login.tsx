@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   signInWithEmailAndPassword,
@@ -10,6 +10,7 @@ import {
 
 import { getFirebaseAuth } from "../lib/firebase";
 import { firebaseAuthErrorMessage } from "@/lib/firebase-auth-errors";
+import { getMe, homePath, registerDepotAccount } from "@/lib/api/portal";
 import { createShop as createShopApi } from "@/lib/api/liquorflow";
 import { syncProducts } from "../lib/syncProducts";
 
@@ -28,21 +29,35 @@ function LoginPage() {
   const navigate = useNavigate();
 
   const [isSignup, setIsSignup] = useState(false);
+  const [accountKind, setAccountKind] = useState<"shop" | "depot">("shop");
   const [shopName, setShopName] = useState("");
   const [shopCategory, setShopCategory] = useState("Wines");
+  const [depotName, setDepotName] = useState("");
   const [email, setEmail] = useState("");
+  const signingUp = useRef(false);
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [resetMessage, setResetMessage] = useState("");
 
   useEffect(() => {
-    if (isLoading || !user) return;
-    const shopId = localStorage.getItem("selectedShopId");
-    void navigate({ to: shopId ? "/dashboard" : "/select-shop", replace: true });
+    if (isLoading || !user || signingUp.current) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const profile = await getMe();
+        if (!cancelled) void navigate({ to: homePath(profile), replace: true });
+      } catch (err: unknown) {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : "Could not open your warehouse account");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [user, isLoading, navigate]);
 
-  if (isLoading || user) {
+  if (isLoading || (user && !error)) {
     return <PageLoader />;
   }
 
@@ -51,7 +66,8 @@ function LoginPage() {
     if (
       !email ||
       !password ||
-      (isSignup && !shopName)
+      (isSignup && accountKind === "shop" && !shopName.trim()) ||
+      (isSignup && accountKind === "depot" && !depotName.trim())
     ) {
 
       setError("Please fill all fields");
@@ -66,43 +82,28 @@ function LoginPage() {
     try {
 
       if (isSignup) {
-
-        await createUserWithEmailAndPassword(
-            getFirebaseAuth(),
-            email,
-            password
-          );
-
-          const shop = await createShopApi({
-            shopName,
-            shopCategory,
-          });
-
-          const shopId = shop.id;
-
-          await syncProducts(shopId);
-
-          localStorage.setItem(
-            "selectedShopId",
-            shopId
-        );
-
-      } else {
-
-        await signInWithEmailAndPassword(
-          getFirebaseAuth(),
-          email,
-          password
-        );
-
-
+        signingUp.current = true;
+        await createUserWithEmailAndPassword(getFirebaseAuth(), email, password);
+        if (accountKind === "depot") {
+          await registerDepotAccount(depotName.trim());
+          window.location.replace("/depot");
+          return;
+        }
+        const shop = await createShopApi({ shopName: shopName.trim(), shopCategory });
+        await syncProducts(shop.id);
+        localStorage.setItem("selectedShopId", shop.id);
+        signingUp.current = false;
+        void navigate({ to: "/dashboard", replace: true });
+        return;
       }
 
-      window.location.href =
-"/select-shop";
+      await signInWithEmailAndPassword(getFirebaseAuth(), email, password);
+      return;
 
     } catch (err: unknown) {
       console.error(err);
+      signingUp.current = false;
+      if (isSignup) await getFirebaseAuth().signOut().catch(() => undefined);
       setError(firebaseAuthErrorMessage(err));
     } finally {
 
@@ -152,24 +153,55 @@ Inventory & Billing Solution
         <div className="space-y-4">
 
           {isSignup && (
-  <>
-            <input
-              type="text"
-              placeholder="Shop Name"
-              value={shopName}
-      onChange={(e) => setShopName(e.target.value)}
-              className="w-full p-3 rounded-lg bg-zinc-800 border border-zinc-700 text-white"
-            />
-
-    <select
-      value={shopCategory}
-      onChange={(e) => setShopCategory(e.target.value)}
-      className="w-full p-3 rounded-lg bg-zinc-800 border border-zinc-700 text-white"
-    >
-      <option value="Wines">Wines</option>
-      <option value="Walk-in">Walk-in</option>
-    </select>
-  </>
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAccountKind("shop")}
+                  className={`rounded-lg border p-3 text-sm font-semibold ${accountKind === "shop" ? "border-orange-500 bg-orange-500 text-black" : "border-zinc-700 text-zinc-300"}`}
+                >
+                  Shop
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAccountKind("depot")}
+                  className={`rounded-lg border p-3 text-sm font-semibold ${accountKind === "depot" ? "border-orange-500 bg-orange-500 text-black" : "border-zinc-700 text-zinc-300"}`}
+                >
+                  Warehouse
+                </button>
+              </div>
+              {accountKind === "shop" ? (
+                <>
+                  <p className="text-sm text-zinc-400">Create a shop account for a liquor shop.</p>
+                  <input
+                    type="text"
+                    placeholder="Shop name"
+                    value={shopName}
+                    onChange={(e) => setShopName(e.target.value)}
+                    className="w-full p-3 rounded-lg bg-zinc-800 border border-zinc-700 text-white"
+                  />
+                  <select
+                    value={shopCategory}
+                    onChange={(e) => setShopCategory(e.target.value)}
+                    className="w-full p-3 rounded-lg bg-zinc-800 border border-zinc-700 text-white"
+                  >
+                    <option value="Wines">Wines</option>
+                    <option value="Walk-in">Walk-in</option>
+                  </select>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm text-zinc-400">Create a warehouse account. Shops are assigned after you sign in.</p>
+                  <input
+                    type="text"
+                    placeholder="Warehouse name"
+                    value={depotName}
+                    onChange={(e) => setDepotName(e.target.value)}
+                    className="w-full p-3 rounded-lg bg-zinc-800 border border-zinc-700 text-white"
+                  />
+                </>
+              )}
+            </>
           )}
 
           <input

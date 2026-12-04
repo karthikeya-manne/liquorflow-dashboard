@@ -16,6 +16,7 @@ import {
   updateProduct,
 } from "../services/products.js";
 import { createMorningStockSales, createSalesFromItems, getDashboardSummary, listSales } from "../services/sales.js";
+import { acceptDispatch, listShopIncoming, scanReceiptCarton, submitCartonReceipt, submitDispatchInvoice } from "../services/dispatches.js";
 import { deleteInvoice, importInvoice, listInvoices } from "../services/invoices.js";
 import { completeOrder, createOrder, listOrders } from "../services/orders.js";
 import { syncShopCatalog } from "../services/syncCatalog.js";
@@ -135,6 +136,10 @@ shopsRouter.patch("/:shopId/products/:productId", async (req: AuthenticatedReque
         category: z.string().min(1).optional(),
         price: z.coerce.number().optional(),
         quantity: z.coerce.number().optional(),
+        barcode: z.string().trim().min(1).optional(),
+        unit: z.string().trim().min(1).optional(),
+        unitsPerScan: z.coerce.number().int().positive().optional(),
+        productStatus: z.enum(["active", "inactive"]).optional(),
       })
       .parse(req.body);
     res.json(await updateProduct(shop, routeParam(req.params.productId), body));
@@ -337,6 +342,64 @@ shopsRouter.post("/:shopId/inventory/refill", async (req: AuthenticatedRequest, 
       req.uid,
     );
     res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+shopsRouter.get("/:shopId/incoming", async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const shop = await getAuthorizedShop(routeParam(req.params.shopId), req.uid!);
+    res.json({ dispatches: await listShopIncoming(shop) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+shopsRouter.post("/:shopId/incoming/:dispatchId/cartons", async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const shop = await getAuthorizedShop(routeParam(req.params.shopId), req.uid!);
+    const body = z.object({ barcode: z.string().trim().min(1), clientScanId: z.string().trim().min(1) }).parse(req.body);
+    res.json(await scanReceiptCarton(shop, routeParam(req.params.dispatchId), body, req.uid!));
+  } catch (err) {
+    next(err);
+  }
+});
+
+shopsRouter.post("/:shopId/incoming/:dispatchId/receive", async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const shop = await getAuthorizedShop(routeParam(req.params.shopId), req.uid!);
+    res.json(await submitCartonReceipt(shop, routeParam(req.params.dispatchId), req.uid!));
+  } catch (err) {
+    next(err);
+  }
+});
+
+shopsRouter.post("/:shopId/incoming/:dispatchId/invoice", async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const shop = await getAuthorizedShop(routeParam(req.params.shopId), req.uid!);
+    const body = z
+      .object({
+        lines: z
+          .array(
+            z.object({
+              productId: z.string().min(1),
+              quantity: z.coerce.number().int().positive(),
+            }),
+          )
+          .min(1),
+      })
+      .parse(req.body);
+    res.json(await submitDispatchInvoice(shop, routeParam(req.params.dispatchId), body.lines));
+  } catch (err) {
+    next(err);
+  }
+});
+
+shopsRouter.post("/:shopId/incoming/:dispatchId/accept", async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const shop = await getAuthorizedShop(routeParam(req.params.shopId), req.uid!);
+    res.json(await acceptDispatch(shop, routeParam(req.params.dispatchId), req.uid!));
   } catch (err) {
     next(err);
   }

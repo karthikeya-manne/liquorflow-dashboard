@@ -1,9 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { getFirebaseAuth } from "../lib/firebase";
 import { createShop as createShopApi } from "@/lib/api/liquorflow";
 import { syncProducts } from "../lib/syncProducts";
 import { requireAuthBeforeLoad } from "@/lib/require-auth";
+import { useSessionRole } from "@/lib/session-role";
+import PageLoader from "../components/PageLoader";
 
 export const Route = createFileRoute("/create-shop")({
   ssr: false,
@@ -12,11 +14,21 @@ export const Route = createFileRoute("/create-shop")({
 });
 
 function CreateShopPage() {
-
+  const { profile, ready } = useSessionRole();
   const [shopName, setShopName] = useState("");
   const [shopCategory, setShopCategory] = useState("Wines");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (ready && profile?.role === "depot_admin") {
+      window.location.replace("/depot");
+    }
+  }, [ready, profile]);
+
+  if (!ready || profile?.role === "depot_admin") {
+    return <PageLoader />;
+  }
 
   async function createShop() {
 

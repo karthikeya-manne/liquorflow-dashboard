@@ -22,6 +22,7 @@ from "../components/PageLoader";
 
 import { useEffect } from "react";
 import { useAuth } from "@/lib/auth-context";
+import { SessionRoleProvider, useSessionRole } from "@/lib/session-role";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 
 function NotFoundComponent() {
@@ -166,6 +167,7 @@ function AuthGate({
   children: React.ReactNode;
 }) {
   const { user, isLoading } = useAuth();
+  const { profile, ready } = useSessionRole();
   const navigate = useNavigate();
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
@@ -174,13 +176,28 @@ function AuthGate({
   const isPublic = pathname === "/login";
 
   useEffect(() => {
-    if (isLoading) return;
+    if (isLoading || !ready) return;
     if (!user && !isPublic) {
       void navigate({ to: "/login", replace: true });
+      return;
     }
-  }, [user, isLoading, isPublic, navigate]);
+    if (!user || !profile || isPublic) return;
 
-  if (isLoading) {
+    const shopHome = localStorage.getItem("selectedShopId") ? "/dashboard" : "/select-shop";
+    if (profile.role === "depot_admin" && !pathname.startsWith("/depot")) {
+      void navigate({ to: "/depot", replace: true });
+      return;
+    }
+    if (profile.role === "shop_owner" && (pathname.startsWith("/government") || pathname.startsWith("/depot"))) {
+      void navigate({ to: shopHome, replace: true });
+      return;
+    }
+    if (profile.role === "superadmin" && pathname.startsWith("/depot")) {
+      void navigate({ to: "/government", replace: true });
+    }
+  }, [user, isLoading, ready, profile, isPublic, pathname, navigate]);
+
+  if (isLoading || (user && !ready)) {
     return <PageLoader />;
   }
 
@@ -198,7 +215,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
 
     <AuthProvider>
-  
+      <SessionRoleProvider>
       <AuthGate>
   
         <CartProvider>
@@ -210,7 +227,7 @@ function RootComponent() {
         </CartProvider>
   
       </AuthGate>
-  
+      </SessionRoleProvider>
     </AuthProvider>
   
   </QueryClientProvider>

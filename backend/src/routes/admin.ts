@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { AuthenticatedRequest } from "../middleware/auth.js";
 import { requireAuth } from "../middleware/auth.js";
 import { isSuperAdmin, listAllShops, setShopStatus } from "../services/admin.js";
+import { governmentDepotRouter } from "./governmentDepots.js";
 import { routeParam } from "../utils/routeParam.js";
 
 export const adminRouter = Router();
@@ -20,6 +21,8 @@ adminRouter.use(async (req: AuthenticatedRequest, res, next) => {
     next(err);
   }
 });
+
+adminRouter.use(governmentDepotRouter);
 
 adminRouter.get("/shops", async (_req, res, next) => {
   try {

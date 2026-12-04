@@ -1,4 +1,5 @@
 import { getDb } from "../config/firestore.js";
+import { notifyDepot } from "./notifications.js";
 
 export async function isSuperAdmin(uid: string): Promise<boolean> {
   const allow = (process.env.SUPER_ADMIN_UIDS ?? "")
@@ -20,6 +21,9 @@ export async function listAllShops() {
     ownerUid: doc.data().ownerUid ?? "",
     status: doc.data().status ?? "active",
     shopCategory: doc.data().shopCategory ?? "",
+    phone: doc.data().phone ?? "",
+    address: doc.data().address ?? "",
+    depotId: doc.data().depotId ?? "",
   }));
 }
 
@@ -28,6 +32,13 @@ export async function setShopStatus(shopId: string, status: "active" | "inactive
   const snap = await ref.get();
   if (!snap.exists) throw new Error("SHOP_NOT_FOUND");
   await ref.set({ status, updatedAt: new Date() }, { merge: true });
+  const depotId = snap.data()?.depotId ? String(snap.data()?.depotId) : undefined;
+  await notifyDepot(depotId, {
+    type: status === "inactive" ? "shop_inactive" : "status_change",
+    shopId,
+    shopName: String(snap.data()?.shopName ?? ""),
+    message: `${String(snap.data()?.shopName ?? "Shop")} is now ${status}`,
+  });
   return { id: shopId, status };
 }
 

@@ -7,5 +7,9 @@ export function toApiProduct(product: ProductDoc): ApiProduct {
     category: product.category,
     quantity: product.quantity,
     price: product.price,
+    barcode: product.barcode,
+    unit: product.unit,
+    unitsPerScan: product.unitsPerScan,
+    productStatus: product.productStatus,
   };
 }

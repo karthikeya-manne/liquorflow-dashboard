@@ -10,6 +10,8 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "start:dev": "tsx src/server.ts",
+    "create:depot-admin": "tsx scripts/create-depot-admin.ts",
+    "assign-shop": "tsx scripts/assign-shop.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

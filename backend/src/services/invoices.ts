@@ -25,41 +25,8 @@ export async function listInvoices(shop: ShopDoc) {
   return snap.docs.map((doc) => toApiInvoice(doc.id, doc.data()));
 }
 
-export async function importInvoice(shop: ShopDoc, input: { invoiceNumber: string; items: InvoiceItem[] }) {
-  const db = getDb();
-  await db.runTransaction(async (tx) => {
-    const indexRef = col(shop.id, "invoiceIndex").doc(input.invoiceNumber);
-    const existing = await tx.get(indexRef);
-    if (existing.exists) throw new Error("INVOICE_ALREADY_PROCESSED");
-
-    const products = await tx.get(col(shop.id, "products"));
-    const matches = input.items.map((item) => {
-      const doc = products.docs.find((entry) => entry.data().name === item.inventoryName);
-      return { item, doc, add: bottles(item) };
-    });
-
-    const invoiceRef = col(shop.id, "invoiceHistory").doc();
-    for (const row of matches) {
-      if (!row.doc) continue;
-      tx.update(row.doc.ref, {
-        quantity: Number(row.doc.data().quantity ?? 0) + row.add,
-        updatedAt: new Date(),
-      });
-    }
-
-    tx.set(invoiceRef, {
-      invoiceNumber: input.invoiceNumber,
-      uploadedAt: new Date(),
-      totalProducts: input.items.length,
-      totalCases: input.items.reduce((sum, item) => sum + Number(item.qty), 0),
-      items: input.items,
-    });
-    tx.set(indexRef, { invoiceId: invoiceRef.id, createdAt: new Date() });
-  });
-
-  const products = await col(shop.id, "products").get();
-  const totalStock = products.docs.reduce((sum, doc) => sum + Number(doc.data().quantity || 0), 0);
-  return { totalStock };
+export async function importInvoice(_shop: ShopDoc, _input: { invoiceNumber: string; items: InvoiceItem[] }) {
+  throw new Error("STOCK_INCREASE_BLOCKED");
 }
 
 export async function deleteInvoice(shop: ShopDoc, invoiceId: string) {

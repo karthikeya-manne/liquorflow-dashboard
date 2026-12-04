@@ -139,6 +139,14 @@ export default function Sidebar() {
           </Link>
 
           <Link
+            to="/pos"
+            onClick={closeSidebar}
+            className="bg-zinc-900 hover:bg-zinc-800 transition-all p-4 rounded-xl"
+          >
+            📷 Stock Arrival Scan
+          </Link>
+
+          <Link
             to="/sales-history"
             onClick={closeSidebar}
             className="bg-zinc-900 hover:bg-zinc-800 transition-all p-4 rounded-xl"
@@ -162,13 +170,21 @@ export default function Sidebar() {
   📄 Invoice Upload
 </Link>
 
-<Link
-  to="/invoice-history"
-  onClick={closeSidebar}
-  className="bg-zinc-900 hover:bg-zinc-800 transition-all p-4 rounded-xl"
->
-  📜 Invoice History
-</Link>
+          <Link
+            to="/invoice-history"
+            onClick={closeSidebar}
+            className="bg-zinc-900 hover:bg-zinc-800 transition-all p-4 rounded-xl"
+          >
+            📜 Invoice History
+          </Link>
+
+          <Link
+            to="/incoming"
+            onClick={closeSidebar}
+            className="bg-zinc-900 hover:bg-zinc-800 transition-all p-4 rounded-xl"
+          >
+            📥 Incoming Warehouse Stock
+          </Link>
 
 <Link
   to="/profile"

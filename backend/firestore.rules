@@ -9,6 +9,10 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/shops/$(shopId)).data;
     }
 
+    function adminDoc() {
+      return get(/databases/$(database)/documents/adminUsers/$(request.auth.uid)).data;
+    }
+
     function isOwner(shopId) {
       return signedIn() && shopData(shopId).ownerUid == request.auth.uid;
     }
@@ -16,8 +20,24 @@ service cloud.firestore {
     function isSuperAdmin() {
       return signedIn()
         && exists(/databases/$(database)/documents/adminUsers/$(request.auth.uid))
-        && get(/databases/$(database)/documents/adminUsers/$(request.auth.uid)).data.role == "superadmin"
-        && get(/databases/$(database)/documents/adminUsers/$(request.auth.uid)).data.active != false;
+        && adminDoc().role == "superadmin"
+        && adminDoc().active != false;
+    }
+
+    function isDepotAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/adminUsers/$(request.auth.uid))
+        && adminDoc().role == "depot_admin"
+        && adminDoc().status == "active"
+        && adminDoc().depotId is string;
+    }
+
+    function sameDepotLink() {
+      return request.resource.data.get("depotId", null) == resource.data.get("depotId", null);
+    }
+
+    function isShopProduct(shopId) {
+      return request.path.matches('/databases/' + database + '/documents/shops/' + shopId + '/products/{productId}');
     }
 
     match /adminUsers/{uid} {
@@ -25,13 +45,61 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /depots/{depotId} {
+      allow read: if isSuperAdmin() || (isDepotAdmin() && adminDoc().depotId == depotId);
+      allow write: if false;
+
+      match /notifications/{notificationId} {
+        allow read: if isSuperAdmin() || (isDepotAdmin() && adminDoc().depotId == depotId);
+        allow write: if false;
+      }
+
+      match /dispatches/{dispatchId} {
+        allow read: if isSuperAdmin() || (isDepotAdmin() && adminDoc().depotId == depotId);
+        allow write: if false;
+
+        match /cartons/{cartonId} {
+          allow read: if isSuperAdmin() || (isDepotAdmin() && adminDoc().depotId == depotId);
+          allow write: if false;
+        }
+
+        match /receiptCartons/{cartonId} {
+          allow read: if isSuperAdmin() || (isDepotAdmin() && adminDoc().depotId == depotId);
+          allow write: if false;
+        }
+
+        match /audit/{auditId} {
+          allow read: if isSuperAdmin() || (isDepotAdmin() && adminDoc().depotId == depotId);
+          allow write: if false;
+        }
+      }
+
+      match /cartonIndex/{cartonId} {
+        allow read: if isSuperAdmin() || (isDepotAdmin() && adminDoc().depotId == depotId);
+        allow write: if false;
+      }
+    }
+
     match /shops/{shopId} {
-      allow read: if isOwner(shopId) || isSuperAdmin();
-      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
-      allow update, delete: if isOwner(shopId) || isSuperAdmin();
+      allow read: if isOwner(shopId)
+        || isSuperAdmin()
+        || (isDepotAdmin() && shopData(shopId).depotId == adminDoc().depotId);
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && !("depotId" in request.resource.data);
+      allow update: if isSuperAdmin() || (isOwner(shopId) && sameDepotLink());
+      allow delete: if isOwner(shopId) || isSuperAdmin();
 
       match /{document=**} {
-        allow read, write: if isOwner(shopId) || isSuperAdmin();
+        allow read: if isOwner(shopId)
+          || isSuperAdmin()
+          || (isDepotAdmin() && shopData(shopId).depotId == adminDoc().depotId);
+        allow write: if (isOwner(shopId) || isSuperAdmin()) && (
+          !isShopProduct(shopId)
+          || request.method == 'delete'
+          || (request.method == 'create' && request.resource.data.get('quantity', 0) == 0)
+          || (request.method == 'update' && request.resource.data.get('quantity', 0) <= resource.data.get('quantity', 0))
+        );
       }
     }
 

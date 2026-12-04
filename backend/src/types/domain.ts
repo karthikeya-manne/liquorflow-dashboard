@@ -8,6 +8,7 @@ export type ShopDoc = {
   phone?: string;
   address?: string;
   subscriptionPlan?: string;
+  depotId?: string;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -18,6 +19,10 @@ export type ProductDoc = {
   category: string;
   quantity: number;
   price: number;
+  barcode?: string;
+  unit?: string;
+  unitsPerScan?: number;
+  productStatus?: "active" | "inactive";
   createdAt: Date;
   updatedAt: Date;
 };
@@ -37,6 +42,10 @@ export type ApiProduct = {
   category: string;
   quantity: number;
   price: number;
+  barcode?: string;
+  unit?: string;
+  unitsPerScan?: number;
+  productStatus?: "active" | "inactive";
 };
 
 export type ApiSale = {

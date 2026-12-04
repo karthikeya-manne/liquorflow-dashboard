@@ -27,7 +27,7 @@ import {
   adjustProductQuantities,
   listProducts,
 } from "./products.js";
-import { deleteInvoice, importInvoice } from "./invoices.js";
+import { importInvoice } from "./invoices.js";
 
 const shop = {
   id: "shop-1",
@@ -97,21 +97,27 @@ describe("refill transactions", () => {
   it("rolls back every item when one product is missing", async () => {
     await expect(
       adjustProductQuantities(shop, [
-        { productId: "p1", delta: 3 },
-        { productId: "missing", delta: 2 },
+        { productId: "p1", delta: -1 },
+        { productId: "missing", delta: -1 },
       ]),
     ).rejects.toThrow("SHOP_NOT_FOUND");
     expect(await quantityOf("p1")).toBe(10);
   });
 
-  it("applies a valid batch in one pass", async () => {
-    await adjustProductQuantities(shop, [
-      { productId: "p1", delta: 3 },
-      { productId: "p2", delta: 2 },
-    ], "owner-1");
-    expect(await quantityOf("p1")).toBe(13);
-    expect(await quantityOf("p2")).toBe(7);
-    expect(db().list(`shops/${shop.id}/stockMovements`)).toHaveLength(2);
+  it("rejects a stock increase and still applies a decrease", async () => {
+    await expect(
+      adjustProductQuantities(shop, [
+        { productId: "p1", delta: 3 },
+        { productId: "p2", delta: 2 },
+      ], "owner-1"),
+    ).rejects.toThrow("STOCK_INCREASE_BLOCKED");
+    expect(await quantityOf("p1")).toBe(10);
+    expect(await quantityOf("p2")).toBe(5);
+    expect(db().list(`shops/${shop.id}/stockMovements`)).toHaveLength(0);
+
+    await adjustProductQuantities(shop, [{ productId: "p1", delta: -2 }], "owner-1");
+    expect(await quantityOf("p1")).toBe(8);
+    expect(db().list(`shops/${shop.id}/stockMovements`)[0]?.data.reason).toBe("adjustment");
   });
 });
 
@@ -127,24 +133,12 @@ describe("invoice transactions", () => {
     },
   ];
 
-  it("rejects a duplicate invoice inside the transaction", async () => {
-    await importInvoice(shop, { invoiceNumber: "ICDC12345", items });
+  it("refuses an invoice import that would increase stock", async () => {
     await expect(
       importInvoice(shop, { invoiceNumber: "ICDC12345", items }),
-    ).rejects.toThrow("INVOICE_ALREADY_PROCESSED");
-    expect(await quantityOf("p1")).toBe(20);
-  });
-
-  it("refuses deletion when the imported stock has already been sold", async () => {
-    await importInvoice(shop, { invoiceNumber: "ICDC99999", items });
-    await createSalesFromItems(shop, {
-      items: [{ productId: "p1", quantity: 15 }],
-    });
-    const invoice = db().list(`shops/${shop.id}/invoiceHistory`)[0];
-    await expect(deleteInvoice(shop, invoice.id)).rejects.toThrow(
-      "INVOICE_STOCK_UNAVAILABLE",
-    );
-    expect(await quantityOf("p1")).toBe(5);
+    ).rejects.toThrow("STOCK_INCREASE_BLOCKED");
+    expect(await quantityOf("p1")).toBe(10);
+    expect(db().list(`shops/${shop.id}/invoiceHistory`)).toHaveLength(0);
   });
 });
 

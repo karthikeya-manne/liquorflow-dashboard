@@ -1,5 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { dayKey, getDb, toDate } from "../config/firestore.js";
+import { notifyDepot } from "./notifications.js";
 import type { ApiSale, ShopDoc } from "../types/domain.js";
 
 export type SaleLineInput = {
@@ -56,7 +57,7 @@ export async function createSalesFromItems(shop: ShopDoc, input: CreateSalesInpu
   const db = getDb();
   const soldAt = input.soldAt ?? new Date();
 
-  return db.runTransaction(async (tx) => {
+  const created = await db.runTransaction(async (tx) => {
     const requestRef = input.clientRequestId
       ? shopRef(shop.id).collection("idempotency").doc(input.clientRequestId)
       : null;
@@ -147,6 +148,16 @@ export async function createSalesFromItems(shop: ShopDoc, input: CreateSalesInpu
 
     return created;
   });
+
+  if (created.length > 0) {
+    await notifyDepot(shop.depotId, {
+      type: "record_submitted",
+      shopId: shop.id,
+      shopName: shop.shopName,
+      message: `${shop.shopName} submitted a sale`,
+    });
+  }
+  return created;
 }
 
 export async function createMorningStockSales(
@@ -169,6 +180,13 @@ export async function createMorningStockSales(
     for (const row of reads) {
       if (!row.snap.exists) continue;
       if (row.line.closingQuantity < 0) throw new Error("INSUFFICIENT_STOCK");
+      if (row.line.closingQuantity > Number(row.snap.data()?.quantity ?? 0)) {
+        throw new Error("STOCK_INCREASE_BLOCKED");
+      }
+    }
+
+    for (const row of reads) {
+      if (!row.snap.exists) continue;
       tx.update(row.ref, {
         quantity: row.line.closingQuantity,
         updatedAt: new Date(),
@@ -197,6 +215,16 @@ export async function createMorningStockSales(
       }
     }
   });
+
+  const sold = lines.some((line) => line.soldQuantity > 0);
+  if (sold) {
+    await notifyDepot(shop.depotId, {
+      type: "record_submitted",
+      shopId: shop.id,
+      shopName: shop.shopName,
+      message: `${shop.shopName} submitted morning stock`,
+    });
+  }
 }
 
 export async function getDashboardSummary(shop: ShopDoc) {

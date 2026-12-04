@@ -15,6 +15,10 @@ function toProduct(id: string, data: FirebaseFirestore.DocumentData): ProductDoc
     category: String(data.category ?? ""),
     quantity: Number(data.quantity ?? 0),
     price: Number(data.price ?? 0),
+    barcode: data.barcode ? String(data.barcode) : undefined,
+    unit: data.unit ? String(data.unit) : undefined,
+    unitsPerScan: data.unitsPerScan != null ? Number(data.unitsPerScan) : undefined,
+    productStatus: data.productStatus === "inactive" ? "inactive" : data.productStatus === "active" ? "active" : undefined,
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
   };
@@ -35,6 +39,7 @@ export async function createProduct(
   shop: ShopDoc,
   input: { name: string; category: string; price: number; quantity?: number },
 ) {
+  if ((input.quantity ?? 0) > 0) throw new Error("STOCK_INCREASE_BLOCKED");
   const now = new Date();
   const ref = productsCol(shop.id).doc();
   const doc: ProductDoc = {
@@ -53,13 +58,17 @@ export async function createProduct(
 export async function updateProduct(
   shop: ShopDoc,
   productId: string,
-  patch: Partial<Pick<ProductDoc, "name" | "category" | "price" | "quantity">>,
+  patch: Partial<Pick<ProductDoc, "name" | "category" | "price" | "quantity" | "barcode" | "unit" | "unitsPerScan" | "productStatus">>,
 ) {
   const ref = productsCol(shop.id).doc(productId);
   const existing = await ref.get();
   if (!existing.exists) throw new Error("SHOP_NOT_FOUND");
   if (patch.quantity != null && patch.quantity < 0) throw new Error("INSUFFICIENT_STOCK");
-  await ref.set({ ...patch, updatedAt: new Date() }, { merge: true });
+  if (patch.quantity != null && patch.quantity > Number(existing.data()?.quantity ?? 0)) {
+    throw new Error("STOCK_INCREASE_BLOCKED");
+  }
+  const safe = { ...patch };
+  await ref.set({ ...safe, updatedAt: new Date() }, { merge: true });
   const updated = await ref.get();
   return toApiProduct(toProduct(updated.id, updated.data()!));
 }
@@ -80,6 +89,7 @@ export async function adjustProductQuantities(
   shop: ShopDoc,
   lines: Array<{ productId: string; delta: number }>,
   actorUid?: string,
+  options?: { allowIncrease?: boolean; reason?: string },
 ): Promise<ProductDoc[]> {
   const db = getDb();
   return db.runTransaction(async (tx) => {
@@ -93,6 +103,7 @@ export async function adjustProductQuantities(
 
     for (const row of reads) {
       if (!row.snap.exists) throw new Error("SHOP_NOT_FOUND");
+      if (row.line.delta > 0 && !options?.allowIncrease) throw new Error("STOCK_INCREASE_BLOCKED");
       const next = Number(row.snap.data()?.quantity ?? 0) + row.line.delta;
       if (next < 0) throw new Error("INSUFFICIENT_STOCK");
     }
@@ -106,7 +117,7 @@ export async function adjustProductQuantities(
       tx.set(movement, {
         productId: row.line.productId,
         delta: row.line.delta,
-        reason: "adjustment",
+        reason: options?.reason ?? "adjustment",
         actorUid: actorUid ?? shop.ownerUid,
         createdAt: new Date(),
         day: dayKey(new Date()),

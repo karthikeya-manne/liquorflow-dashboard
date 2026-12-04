@@ -12,6 +12,7 @@ function toShop(id: string, data: FirebaseFirestore.DocumentData): ShopDoc {
     phone: data.phone ? String(data.phone) : undefined,
     address: data.address ? String(data.address) : undefined,
     subscriptionPlan: data.subscriptionPlan ? String(data.subscriptionPlan) : undefined,
+    depotId: data.depotId ? String(data.depotId) : undefined,
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
   };
